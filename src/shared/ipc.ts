@@ -1,3 +1,4 @@
+import { CHANNELS, EVENTS } from './channels';
 import { z } from 'zod';
 import type {
   DocId,
@@ -61,6 +62,7 @@ export const requestSchemas = {
     .strict(),
   'docs:reveal': z.object({ docId: docIdSchema }).strict(),
   'docs:followRename': z.object({ docId: docIdSchema }).strict(),
+  'docs:checkExternal': z.object({ docId: docIdSchema }).strict(),
   'docs:snapshotBeforeRestore': z.object({ docId: docIdSchema }).strict(),
   'docs:restoreOverBroken': z.object({ docId: docIdSchema, snapshotId: snapshotIdSchema }).strict(),
   'backups:list': z.object({ docId: docIdSchema }).strict(),
@@ -111,6 +113,7 @@ export interface ResponseMap {
   'docs:reportLoadFailure': void;
   'docs:reveal': void;
   'docs:followRename': { path: string; displayName: string } | null;
+  'docs:checkExternal': ExternalChange | null;
   'docs:snapshotBeforeRestore': void;
   'docs:restoreOverBroken': OpenResult;
   'backups:list': SnapshotInfo[];
@@ -156,7 +159,8 @@ export interface EventMap {
   'docs:externalChange': ExternalChange;
   'app:flushRequest': { requestId: string; reason: 'quit' | 'window-blur' };
   'theme:changed': { effective: 'light' | 'dark'; source: ThemePref };
-  'library:changed': { content: string; senderId: number };
+  'library:changed': { content: string };
+  'recent:changed': { paths: string[] };
 }
 
 export type EventName = keyof EventMap;
@@ -168,13 +172,9 @@ export interface ExwApi {
   getPathForFile(file: File): string;
 }
 
-export const EVENT_NAMES: readonly EventName[] = [
-  'menu:command',
-  'docs:opened',
-  'docs:externalChange',
-  'app:flushRequest',
-  'theme:changed',
-  'library:changed',
-];
-
-export const IPC_PREFIX = 'exw:';
+// Compile-time checks that the plain lists in channels.ts match the maps above.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+const _channelsMatch: Same<(typeof CHANNELS)[number], Channel> = true;
+const _eventsMatch: Same<(typeof EVENTS)[number], EventName> = true;
+void _channelsMatch;
+void _eventsMatch;

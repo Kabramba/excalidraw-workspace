@@ -20,6 +20,8 @@
     "unicorn/no-array-sort": "off",
     "unicorn/no-array-reverse": "off",
     "unicorn/consistent-function-scoping": "off",
-    "unicorn/no-array-fill-with-reference-type": "off"
+    "unicorn/no-array-fill-with-reference-type": "off",
+    "no-underscore-dangle": "off",
+    "react/exhaustive-effect-dependencies": "off"
   }
 }
