@@ -1,11 +1,12 @@
 // Smoke test for the INSTALLED package: launches /usr/bin/excalidraw-workspace
 // with a fixture, attaches over CDP (works with the production fuses) and checks
-// the window, the tab, fonts and the page sandbox. (Offline behaviour is proven
-// by the e2e suite; Chromium records no resource timings for app:// URLs.)
+// the window, the tab, fonts, the page sandbox and that no network connection
+// is attempted (all Chromium traffic is routed to a local refusing proxy).
 // Usage: node scripts/smoke-installed.mjs <fixture.excalidraw> <screenshot.png> [extra switches...]
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -19,9 +20,27 @@ const env = {
   XDG_DATA_HOME: `${home}/.local/share`,
 };
 delete env.EXW_TEST;
+
+// Every Chromium connection (renderer and browser process) goes through this
+// refusing proxy, so any attempt to reach the network is recorded.
+const attempts = [];
+const proxy = http.createServer((req, res) => {
+  attempts.push(`${req.method} ${req.url}`);
+  res.writeHead(403).end();
+});
+proxy.on('connect', (req, socket) => {
+  attempts.push(`CONNECT ${req.url}`);
+  socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+});
+await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+const proxyArgs = [
+  `--proxy-server=http://127.0.0.1:${proxy.address().port}`,
+  '--proxy-bypass-list=<-loopback>',
+];
+
 const child = spawn(
   '/usr/bin/excalidraw-workspace',
-  [`--remote-debugging-port=${port}`, ...extra, fixture],
+  [`--remote-debugging-port=${port}`, ...proxyArgs, ...extra, fixture],
   {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -33,6 +52,7 @@ child.stderr.on('data', (d) => (log += d));
 const exited = new Promise((r) => child.once('exit', (code, sig) => r({ code, sig })));
 
 const fail = (msg) => {
+  proxy.close();
   console.error(`SMOKE FAIL: ${msg}\n--- app output ---\n${log.slice(-3000)}`);
   child.kill('SIGKILL');
   process.exit(1);
@@ -53,7 +73,7 @@ const page =
 await page.waitForSelector('.tab', { timeout: 30_000 });
 await page.waitForSelector('.editor-host.active canvas.excalidraw__canvas', { timeout: 30_000 });
 await page.evaluate(() => document.fonts.ready);
-await page.waitForTimeout(1500);
+await page.waitForTimeout(6000); // let background services try their luck
 const info = await page.evaluate(() => ({
   url: location.href,
   tabs: [...document.querySelectorAll('.tab .tab-title')].map((e) => e.textContent),
@@ -87,14 +107,17 @@ if (info.url !== 'app://excalidraw-workspace/index.html') fail(`unexpected url $
 if (!info.tabs.includes(expectedTab)) fail(`tab ${expectedTab} not open: ${info.tabs}`);
 if (!info.fonts.includes('Excalifont')) fail(`Excalifont not loaded: ${info.fonts}`);
 if (!info.sandboxed) fail('Node globals visible in the page');
+if (attempts.length) fail(`network connection attempts: ${attempts.join(', ')}`);
 
 await browser.close().catch(() => undefined);
 child.kill('SIGTERM');
 const res = await Promise.race([exited, new Promise((r) => setTimeout(() => r(null), 10_000))]);
 if (!res) fail('app did not exit within 10 s of SIGTERM');
+proxy.close();
 console.log(
   JSON.stringify({
     ok: true,
+    networkAttempts: attempts.length,
     tabs: info.tabs,
     title: info.title,
     fonts: info.fonts.length,

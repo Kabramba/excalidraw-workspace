@@ -12,6 +12,7 @@ import {
   repoRoot,
 } from './helpers/launch';
 import { invokeIpc, waitActiveReady } from './helpers/ui';
+import { recordingProxy } from './helpers/proxy';
 
 const EXPECTED_FAMILIES = [
   'Virgil',
@@ -50,6 +51,33 @@ test('fonts render from bundled assets with every network request blocked', asyn
   expect(requests.filter((u) => !/^(app|data|blob):/.test(u))).toEqual([]);
   expect(await page.evaluate(() => (window as any).__exw.probes.cspViolations())).toEqual([]);
   await L.app.close();
+  removeProfile(profile);
+});
+
+test('no connection attempts at all, including from the browser process', async () => {
+  const proxy = await recordingProxy();
+  const profile = makeProfile();
+  const fonts = fixture(profile, 'fonts.excalidraw');
+  const L = await launchApp({
+    profile,
+    args: [`--proxy-server=${proxy.url}`, '--proxy-bypass-list=<-loopback>', fonts],
+  });
+  await waitActiveReady(L.page);
+  await L.page.evaluate(() => document.fonts.ready);
+  // Exercise export, a new tab, typing in a text element and the library.
+  await L.page.evaluate(async () => {
+    const w = window as any;
+    await w.__exw.probes.exportSvg(w.__exw.ws.controllers.get(w.__exw.ui.get().activeTabId).api);
+  });
+  await L.page.keyboard.press('t');
+  await L.page.mouse.click(700, 700);
+  await L.page.keyboard.type('spellcheck me pls');
+  await L.page.keyboard.press('Escape');
+  // Give background services (spellcheck, component updater, ...) time to try.
+  await L.page.waitForTimeout(8000);
+  await L.app.close();
+  await proxy.close();
+  expect(proxy.attempts).toEqual([]);
   removeProfile(profile);
 });
 

@@ -9,6 +9,12 @@ import {
 } from '../core/url-policy';
 
 export function hardenSession(ses: Session, policy: NetPolicy): void {
+  // Chromium's spellchecker downloads Hunspell dictionaries from a Google CDN
+  // in the browser process, bypassing webRequest. Turn it off and point any
+  // remaining download at an address that cannot leave the machine.
+  ses.setSpellCheckerEnabled(false);
+  ses.setSpellCheckerDictionaryDownloadURL('http://127.0.0.1:9/');
+
   ses.webRequest.onBeforeRequest((details, callback) => {
     if (isAllowedRequest(details.url, policy)) return callback({});
     console.warn(`[net] blocked ${details.method} ${details.url}`);

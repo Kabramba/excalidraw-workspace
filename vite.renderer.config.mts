@@ -30,7 +30,7 @@ const workerDeps = subsetWorkerDeps();
  * fallback at build time (docs/PLAN.md §12). Fails the build if the pattern is
  * not found, so an Excalidraw upgrade cannot silently reintroduce the CDN.
  */
-function excalidrawOffline(): Plugin {
+function excalidrawOffline(opts: { strict: boolean } = { strict: true }): Plugin {
   let patched = 0;
   const push = /(\w+)\.push\(\s*new URL\(\s*(\w+)\s*,\s*([\w$]+)\.ASSETS_FALLBACK_URL\s*\)\s*\)/g;
   return {
@@ -46,7 +46,7 @@ function excalidrawOffline(): Plugin {
       return { code: out, map: null };
     },
     buildEnd() {
-      if (this.environment?.config.command === 'build' && patched === 0) {
+      if (opts.strict && this.environment?.config.command === 'build' && patched === 0) {
         this.error('excalidraw-offline: CDN font fallback pattern not found; update the patch');
       }
     },
@@ -74,6 +74,9 @@ export default defineConfig({
       },
     },
   },
-  // Excalidraw's prebuilt ESM bundle does not need pre-bundling in dev.
-  optimizeDeps: { exclude: ['@excalidraw/excalidraw'] },
+  // Dev only: Excalidraw is pre-bundled so its CommonJS dependencies work in
+  // the dev server; apply the same offline patch to that pre-bundle.
+  optimizeDeps: {
+    rolldownOptions: { plugins: [excalidrawOffline({ strict: false })] },
+  },
 });
