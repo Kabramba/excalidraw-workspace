@@ -1,0 +1,47 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: excalidraw-workspace
+Upstream-Contact: Kabir Raval <90386971+Kabramba@users.noreply.github.com>
+Source: https://github.com/Kabramba/excalidraw-workspace
+Comment: Bundled third-party components (Excalidraw, React, fonts, npm
+ packages) are listed with their license texts in
+ /usr/share/doc/excalidraw-workspace/THIRD_PARTY_NOTICES. Electron and
+ Chromium licenses are in /usr/lib/excalidraw-workspace/LICENSES.chromium.html.
+
+Files: *
+Copyright: 2026 Kabir Raval
+License: MIT
+
+Files: usr/lib/excalidraw-workspace/resources/app.asar
+Copyright: 2020 Excalidraw
+           Meta Platforms, Inc. and affiliates (React)
+           Other authors listed in THIRD_PARTY_NOTICES
+License: MIT and others
+ See /usr/share/doc/excalidraw-workspace/THIRD_PARTY_NOTICES.
+
+Files: usr/lib/excalidraw-workspace/excalidraw-workspace
+       usr/lib/excalidraw-workspace/*.so
+       usr/lib/excalidraw-workspace/*.pak
+       usr/lib/excalidraw-workspace/*.bin
+Copyright: GitHub Inc. and Electron contributors, The Chromium Authors
+License: MIT and BSD-3-clause and others
+ See /usr/lib/excalidraw-workspace/LICENSE and
+ /usr/lib/excalidraw-workspace/LICENSES.chromium.html.
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.

@@ -15,8 +15,8 @@
     "assets": "node scripts/copy-excalidraw-assets.mjs",
     "start": "npm run assets && electron-forge start",
     "build": "npm run package",
-    "package": "npm run assets && electron-forge package",
-    "make": "npm run assets && electron-forge make",
+    "package": "npm run assets && npm run notices && electron-forge package",
+    "make": "npm run assets && npm run notices && electron-forge make",
     "lint": "oxlint && oxfmt --check",
     "lint:fix": "oxlint --fix && oxfmt --write",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -24,7 +24,9 @@
     "test:watch": "vitest",
     "test:e2e": "npm run build && npm run e2e",
     "check": "npm run lint && npm run typecheck && npm test",
-    "e2e": "xvfb-run -a --server-args='-screen 0 1600x1000x24' playwright test"
+    "e2e": "xvfb-run -a --server-args='-screen 0 1600x1000x24' playwright test",
+    "notices": "node scripts/gen-third-party-notices.mjs",
+    "verify:deb": "bash scripts/verify-deb.sh"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
@@ -53,5 +55,6 @@
     "typescript": "~6.0.3",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
-  }
+  },
+  "desktopName": "excalidraw-workspace.desktop"
 }

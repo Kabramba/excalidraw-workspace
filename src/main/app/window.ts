@@ -1,4 +1,5 @@
-import { BrowserWindow, nativeTheme, screen } from 'electron';
+import { app, BrowserWindow, nativeTheme, screen } from 'electron';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { APP_ORIGIN } from '../core/url-policy';
 
@@ -33,6 +34,7 @@ export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
     minHeight: 420,
     show: false,
     title: 'Excalidraw Workspace',
+    ...(windowIcon() ? { icon: windowIcon() } : {}),
     // Avoid a white flash in dark mode before the renderer paints.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#121212' : '#ffffff',
     webPreferences: {
@@ -59,6 +61,13 @@ export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
     void win.loadURL(`${APP_ORIGIN}/index.html`);
   }
   return win;
+}
+
+function windowIcon(): string | undefined {
+  const p = app.isPackaged
+    ? path.join(process.resourcesPath, '256.png')
+    : path.join(app.getAppPath(), 'packaging/icons/png/256.png');
+  return existsSync(p) ? p : undefined;
 }
 
 export function rendererRoot(mainDir: string): string {
