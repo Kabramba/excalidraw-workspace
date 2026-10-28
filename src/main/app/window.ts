@@ -1,4 +1,4 @@
-import { BrowserWindow, nativeTheme } from 'electron';
+import { BrowserWindow, nativeTheme, screen } from 'electron';
 import path from 'node:path';
 import { APP_ORIGIN } from '../core/url-policy';
 
@@ -17,7 +17,16 @@ export interface CreateWindowOptions {
 }
 
 export function createMainWindow(opts: CreateWindowOptions): BrowserWindow {
-  const bounds = opts.bounds ?? { width: 1400, height: 900 };
+  let bounds: WindowBounds = opts.bounds ?? { width: 1400, height: 900 };
+  // Drop a saved position that is no longer on any connected display.
+  if (bounds.x !== undefined && bounds.y !== undefined) {
+    const { x, y, width, height } = bounds as Required<WindowBounds>;
+    const visible = screen.getAllDisplays().some((d) => {
+      const a = d.workArea;
+      return x < a.x + a.width && x + width > a.x && y < a.y + a.height && y + height > a.y;
+    });
+    if (!visible) bounds = { width, height };
+  }
   const win = new BrowserWindow({
     ...bounds,
     minWidth: 640,

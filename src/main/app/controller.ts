@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron';
 import path from 'node:path';
-import type { EventMap, EventName } from '../../shared/ipc';
-import type { OpenResult } from '../../shared/model';
+import type { BootTab, BootstrapState, EventMap, EventName } from '../../shared/ipc';
+import type { OpenResult, RecoveryEntry, SessionV1 } from '../../shared/model';
 import { IPC_PREFIX } from '../../shared/channels';
 import { BackupStore } from '../core/backup-store';
 import { DocumentRegistry } from '../core/document-registry';
@@ -43,6 +43,9 @@ export class AppController {
   win: BrowserWindow | null = null;
   private pendingArgs: string[] = [];
   private rendererReady = false;
+  /** Session read at startup (window bounds are applied before the renderer asks). */
+  startSession: SessionV1 | null = null;
+  readonly flushWaiters = new Map<string, () => void>();
 
   constructor(
     readonly dirs: AppDirs,
@@ -73,8 +76,160 @@ export class AppController {
 
   async init(argv: readonly string[], cwd: string): Promise<void> {
     await Promise.all([this.prefs.load(), this.recent.load()]);
+    this.startSession = await this.session.load();
     nativeTheme.themeSource = this.prefs.get().theme;
     this.pendingArgs = fileArgs(argv, cwd);
+    // Startup housekeeping; never blocks the window.
+    setTimeout(() => void this.backups.pruneAll(this.prefs.get().backups).catch(() => 0), 30_000);
+  }
+
+  /** Persists the renderer's tab list together with the window geometry. */
+  async writeSession(session: SessionV1): Promise<void> {
+    const win = this.win;
+    if (win && !win.isDestroyed()) {
+      const b = win.getNormalBounds();
+      session = {
+        ...session,
+        window: {
+          bounds: {
+            x: b.x,
+            y: b.y,
+            width: Math.max(200, b.width),
+            height: Math.max(200, b.height),
+          },
+          maximized: win.isMaximized(),
+        },
+      };
+    }
+    await this.session.save(session);
+  }
+
+  /** Moves a recovery entry to a new docId (file docs get a new id per launch). */
+  private async rekeyRecovery(
+    entry: RecoveryEntry,
+    docId: string,
+    patch: Partial<RecoveryEntry> = {},
+  ) {
+    if (entry.docId === docId && !Object.keys(patch).length) return;
+    await this.recovery.put({ ...entry, ...patch, docId });
+    if (entry.docId !== docId) await this.recovery.delete(entry.docId);
+  }
+
+  /**
+   * Builds the ordered list of tabs to restore: the previous session, then
+   * orphaned recovery entries, then files from the command line.
+   */
+  async bootstrapTabs(): Promise<{ tabs: BootTab[]; activeIndex: number | null }> {
+    const session = this.startSession;
+    const recovered = await this.recovery.list();
+    const used = new Set<string>();
+    const tabs: BootTab[] = [];
+    let activeIndex: number | null = null;
+
+    const recoveredForPath = (p: string) => {
+      const e = [...recovered]
+        .reverse()
+        .find((r) => r.kind === 'file' && r.originalPath === p && !used.has(r.docId));
+      if (e) used.add(e.docId);
+      return e;
+    };
+
+    const addFile = async (
+      p: string,
+      extra: { tabId?: string; view?: SessionV1['tabs'][number]['view'] },
+      entry?: RecoveryEntry,
+    ) => {
+      const r = await this.docs.openPath(p);
+      if (r.status === 'already-open')
+        return tabs.findIndex(
+          (t) => t.kind === 'file' && 'docId' in t.open && t.open.docId === r.docId,
+        );
+      if (r.status === 'rejected') {
+        if (!entry) return -1;
+        // The file is gone but we hold unsaved content for it: keep it as untitled.
+        const title = `${path.basename(p)} (recovered)`;
+        this.docs.newUntitled(title, entry.docId);
+        await this.rekeyRecovery(entry, entry.docId, {
+          kind: 'untitled',
+          originalPath: null,
+          title,
+        });
+        tabs.push({
+          kind: 'untitled',
+          ...extra,
+          docId: entry.docId,
+          title,
+          recovered: { content: entry.content, updatedAt: entry.updatedAt },
+        });
+        return tabs.length - 1;
+      }
+      const e = entry ?? (r.status === 'opened' ? recoveredForPath(r.path) : undefined);
+      if (e && r.status === 'opened') await this.rekeyRecovery(e, r.docId);
+      tabs.push({
+        kind: 'file',
+        ...extra,
+        open: r,
+        ...(e && r.status === 'opened'
+          ? { recovered: { content: e.content, updatedAt: e.updatedAt } }
+          : {}),
+      });
+      return tabs.length - 1;
+    };
+
+    for (const t of session?.tabs ?? []) {
+      const extra = { tabId: t.tabId, ...(t.view ? { view: t.view } : {}) };
+      let idx = -1;
+      if (t.kind === 'file' && t.path) {
+        idx = await addFile(t.path, extra);
+      } else if (t.kind === 'untitled' && t.docId) {
+        const e = recovered.find((r) => r.docId === t.docId);
+        if (e && !used.has(e.docId)) {
+          used.add(e.docId);
+          this.docs.newUntitled(e.title, e.docId);
+          tabs.push({
+            kind: 'untitled',
+            ...extra,
+            docId: e.docId,
+            title: e.title,
+            recovered: { content: e.content, updatedAt: e.updatedAt },
+          });
+          idx = tabs.length - 1;
+        }
+      }
+      if (idx >= 0 && t.tabId === session?.activeTabId) activeIndex = idx;
+    }
+
+    // Recovery entries the session did not mention (e.g. after a crash).
+    for (const e of recovered) {
+      if (used.has(e.docId)) continue;
+      used.add(e.docId);
+      if (e.kind === 'file' && e.originalPath) {
+        await addFile(e.originalPath, {}, e);
+      } else {
+        this.docs.newUntitled(e.title, e.docId);
+        tabs.push({
+          kind: 'untitled',
+          docId: e.docId,
+          title: e.title,
+          recovered: { content: e.content, updatedAt: e.updatedAt },
+        });
+      }
+    }
+
+    // Files passed on the command line win the focus.
+    for (const p of this.pendingArgs) {
+      const idx = await addFile(p, {});
+      if (idx >= 0) activeIndex = idx;
+      const last = tabs[idx];
+      if (
+        last?.kind === 'file' &&
+        (last.open.status === 'opened' || last.open.status === 'load-error')
+      ) {
+        void this.addRecent(last.open.path);
+      }
+    }
+    this.pendingArgs = [];
+    return { tabs, activeIndex };
   }
 
   send<E extends EventName>(event: E, payload: EventMap[E]): void {
@@ -201,7 +356,7 @@ export class AppController {
         });
       },
       'recovery:clear': async ({ docId }) => this.recovery.delete(docId),
-      'session:update': async () => undefined,
+      'session:update': async ({ session }) => this.writeSession(session as SessionV1),
       'prefs:get': async () => this.prefs.get(),
       'prefs:set': async ({ patch }) => {
         const next = await this.prefs.set(patch);
@@ -218,20 +373,21 @@ export class AppController {
       'shell:openExternal': async ({ url }) => {
         if (isSafeExternalUrl(url)) await shell.openExternal(url);
       },
-      'app:bootstrap': async () => {
+      'app:bootstrap': async (): Promise<BootstrapState> => {
+        const { tabs, activeIndex } = await this.bootstrapTabs();
         this.rendererReady = true;
-        const args = this.pendingArgs;
-        this.pendingArgs = [];
         return {
-          session: null,
-          recovered: [],
+          tabs,
+          activeIndex,
           prefs: this.prefs.get(),
           effectiveTheme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
-          initialOpens: await this.openPaths(args),
           isTest: this.isTest,
         };
       },
-      'app:flushDone': async () => undefined,
+      'app:flushDone': async ({ requestId }) => {
+        this.flushWaiters.get(requestId)?.();
+        this.flushWaiters.delete(requestId);
+      },
       'app:setDirtyCount': async () => undefined,
     };
   }

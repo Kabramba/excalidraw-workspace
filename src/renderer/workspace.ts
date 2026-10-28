@@ -1,5 +1,5 @@
-import type { MenuCommand } from '../shared/ipc';
-import type { OpenResult, RecoveredDoc, SaveReason, SessionTab, SessionV1 } from '../shared/model';
+import type { BootTab, MenuCommand } from '../shared/ipc';
+import type { OpenResult, SaveReason, SessionTab, SessionV1 } from '../shared/model';
 import { DocController, type DocControllerInit } from './editor/doc-controller';
 import { libraryHub } from './editor/library';
 import { invoke, onEvent } from './ipc';
@@ -52,49 +52,49 @@ export class Workspace {
     });
     window.addEventListener('blur', () => void this.flushAll('window-blur'));
 
-    this.restoreSession(boot.session, boot.recovered);
-    this.handleOpenResults(boot.initialOpens, true);
+    const ids = boot.tabs.map((t) => this.addBootTab(t));
+    const wanted = boot.activeIndex !== null ? ids[boot.activeIndex] : null;
     if (ui.get().tabs.length === 0) await this.newTab();
-    const active = ui.get().activeTabId ?? ui.get().tabs[0]?.tabId;
+    const active = wanted ?? ui.get().tabs[ui.get().tabs.length - 1]?.tabId;
     if (active) this.activate(active);
   }
 
-  private restoreSession(session: SessionV1 | null, recovered: RecoveredDoc[]): void {
-    const used = new Set<string>();
-    const byDoc = new Map(recovered.map((r) => [r.docId, r]));
-    for (const t of session?.tabs ?? []) {
-      if (t.kind === 'untitled') {
-        const rec = t.docId ? byDoc.get(t.docId) : undefined;
-        if (!rec) continue;
-        used.add(rec.docId);
-        this.addRecovered(rec, t);
-      }
+  /** Creates the tab for one entry of the startup list; returns its id. */
+  private addBootTab(t: BootTab): string | null {
+    const tabId = t.tabId ?? newTabId();
+    const view = t.view ? { view: t.view } : {};
+    if (t.kind === 'untitled') {
+      return this.addTab(
+        { tabId, docId: t.docId, kind: 'untitled', recovered: t.recovered, ...view },
+        { title: t.title, path: null },
+      );
     }
-    // Orphan recovery entries (crash before the session was written, or file docs).
-    for (const rec of recovered) {
-      if (used.has(rec.docId)) continue;
-      this.addRecovered(rec, undefined);
+    const r = t.open;
+    if (r.status === 'opened') {
+      return this.addTab(
+        {
+          tabId,
+          docId: r.docId,
+          kind: 'file',
+          content: r.content,
+          ...(t.recovered ? { recovered: t.recovered } : {}),
+          ...view,
+        },
+        { title: r.displayName, path: r.path },
+      );
     }
-    if (session?.activeTabId) {
-      const t = session.tabs.find((x) => x.tabId === session.activeTabId);
-      const match = ui
-        .get()
-        .tabs.find((m) => m.tabId === session.activeTabId || (t?.path && m.path === t.path));
-      if (match) ui.set((s) => ({ ...s, activeTabId: match.tabId }));
+    if (r.status === 'load-error') {
+      this.addTab({ tabId, docId: r.docId, kind: 'file' }, { title: r.displayName, path: r.path });
+      this.controllers.get(tabId)!.dispatch({ type: 'LOAD_FAILED' });
+      patchTab(tabId, {
+        status: 'load-error',
+        loadError: { reason: r.reason, message: r.message, backupCount: r.backupCount },
+      });
+      return tabId;
     }
-  }
-
-  private addRecovered(rec: RecoveredDoc, t: SessionTab | undefined): void {
-    this.addTab(
-      {
-        tabId: t?.tabId ?? newTabId(),
-        docId: rec.docId,
-        kind: rec.kind,
-        recovered: { content: rec.content, updatedAt: rec.updatedAt },
-        ...(t?.view ? { view: t.view } : {}),
-      },
-      { title: rec.title, path: rec.path },
-    );
+    if (r.status === 'already-open') return this.tabForDoc(r.docId)?.tabId ?? null;
+    toast(`Could not open ${r.path}: ${r.reason}`, 'error', 6000);
+    return null;
   }
 
   // ------------------------------------------------------------ tabs

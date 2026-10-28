@@ -5,12 +5,11 @@ import type {
   ExternalChange,
   OpenResult,
   Prefs,
-  RecoveredDoc,
   SaveAsResult,
   SaveResult,
-  SessionV1,
   SnapshotInfo,
   ThemePref,
+  ViewState,
 } from './model';
 import {
   absPathSchema,
@@ -91,13 +90,30 @@ export const requestSchemas = {
 export type Channel = keyof typeof requestSchemas;
 export type RequestOf<C extends Channel> = z.infer<(typeof requestSchemas)[C]>;
 
+/** One tab to restore at startup, in order (docs/PLAN.md §9.2). */
+export type BootTab =
+  | {
+      kind: 'file';
+      tabId?: string;
+      view?: ViewState;
+      open: OpenResult;
+      recovered?: { content: string; updatedAt: string };
+    }
+  | {
+      kind: 'untitled';
+      tabId?: string;
+      view?: ViewState;
+      docId: DocId;
+      title: string;
+      recovered: { content: string; updatedAt: string };
+    };
+
 export interface BootstrapState {
-  session: SessionV1 | null;
-  recovered: RecoveredDoc[];
+  tabs: BootTab[];
+  /** Index into `tabs` of the tab to activate. */
+  activeIndex: number | null;
   prefs: Prefs;
   effectiveTheme: 'light' | 'dark';
-  /** Files from argv to open after the session is restored. */
-  initialOpens: OpenResult[];
   isTest: boolean;
 }
 

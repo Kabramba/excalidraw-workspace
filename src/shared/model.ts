@@ -153,13 +153,3 @@ export interface RecoveryEntry {
   sceneKey: string;
   content: string;
 }
-
-export interface RecoveredDoc {
-  docId: DocId;
-  kind: 'file' | 'untitled';
-  title: string;
-  path: string | null;
-  updatedAt: string;
-  sceneKey: string;
-  content: string;
-}

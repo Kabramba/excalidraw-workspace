@@ -6,6 +6,7 @@ import { installAppProtocol, registerSchemePrivileges } from './app/protocol';
 import { hardenSession, installGlobalHardening } from './app/security';
 import { createMainWindow, rendererRoot } from './app/window';
 import { AppController } from './app/controller';
+import { installQuitHandling } from './app/quit';
 import { registerIpc } from './ipc/router';
 
 const devServerUrl: string | undefined = MAIN_WINDOW_VITE_DEV_SERVER_URL || undefined;
@@ -21,6 +22,7 @@ registerSchemePrivileges();
 installGlobalHardening(devOrigin);
 
 const controller = new AppController(dirs, isTest);
+const quit = installQuitHandling(controller);
 
 app.whenReady().then(async () => {
   hardenSession(session.defaultSession, {
@@ -30,11 +32,15 @@ app.whenReady().then(async () => {
   installAppProtocol(session.defaultSession, rendererRoot(__dirname), PROD_CSP);
   await controller.init(process.argv, process.cwd());
   registerIpc(controller.handlers(), devOrigin);
+  const geometry = controller.startSession?.window;
   const win = createMainWindow({
     preloadPath: path.join(__dirname, 'preload.cjs'),
     devServerUrl,
+    ...(geometry?.bounds ? { bounds: geometry.bounds } : {}),
+    maximized: !!geometry?.maximized,
   });
   controller.win = win;
+  quit.attachWindow(win);
   win.on('closed', () => {
     controller.win = null;
   });
