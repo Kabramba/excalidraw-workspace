@@ -1,2 +1,167 @@
-# excalidraw-workspace
-making my own Excalidraw App for personal use.
+# Excalidraw Workspace
+
+A desktop app for `.excalidraw` files on Linux (Ubuntu 24.04, `.deb`). It uses the stock
+Excalidraw editor (the MIT-licensed `@excalidraw/excalidraw` React component) and adds a
+document model around it:
+
+- **Tabs.** Several drawings open at once, each with its own undo history, scroll and zoom.
+- **Real autosave.** Every change is written to the file you opened, atomically, about 1.5 s
+  after you stop editing, and also on tab switch, window blur and quit. Ctrl+S saves
+  immediately and Ctrl+Shift+S is Save As. There is no "Save As only" workflow.
+- **Backups and guards.**
+  - Before the first overwrite in each session, the original file is backed up.
+  - Every save keeps a rolling backup.
+  - Saves that would delete most of a drawing need confirmation.
+  - Files changed by other programs are detected.
+  - Corrupt files are never overwritten.
+- **Crash-proof.**
+  - Unsaved and untitled drawings live in a recovery buffer.
+  - Quitting never shows a dialog.
+  - The previous session (tabs, active tab, zoom) comes back on launch.
+- **Offline.** Fonts and assets are bundled. The app makes no network requests, which is
+  enforced and tested.
+
+![Tabs with a drawing](docs/screenshots/basic.png)
+
+## Install
+
+```bash
+sudo apt install ./excalidraw-workspace_0.1.0-1_amd64.deb
+```
+
+Then open a `.excalidraw` file from your file manager, or run
+`excalidraw-workspace file.excalidraw`. The package registers the
+`application/vnd.excalidraw+json` MIME type for `*.excalidraw` and makes this app its
+default handler.
+
+To uninstall: `sudo apt remove excalidraw-workspace` (or `purge`). Your drawings, settings
+and backups in your home directory are kept.
+
+## Build from source
+
+You need Node.js ≥ 22.22, npm, `dpkg` (for `dpkg-deb`), and `git`.
+
+```bash
+git clone https://github.com/Kabramba/excalidraw-workspace.git
+```
+
+```bash
+cd excalidraw-workspace
+```
+
+```bash
+npm ci
+```
+
+```bash
+npm run make
+```
+
+The package lands in `out/make/deb/x64/excalidraw-workspace_0.1.0-1_amd64.deb`.
+
+For development, `npm start` runs the app with the Vite dev server and hot reload.
+
+## Using it
+
+| Action | Shortcut |
+|---|---|
+| New tab | Ctrl+N or Ctrl+T |
+| Open | Ctrl+O, or drag files onto the window |
+| Save now / Save As | Ctrl+S / Ctrl+Shift+S |
+| Close tab | Ctrl+W, or middle-click the tab |
+| Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab (also Ctrl+PageDown/PageUp) |
+| Go to tab 1–8 / last tab | Ctrl+1…8 / Ctrl+9 |
+| Reorder tabs | drag a tab |
+
+The tab's mark shows its state:
+
+- **No mark:** saved.
+- **●:** has unsaved changes and is waiting for autosave.
+- **◌:** saving.
+- **⚠:** needs your attention. A banner above the canvas explains why and what you can do.
+
+The banners:
+
+- **"Changed on disk"** appears when another program modified the file while you had
+  unsaved edits. Your options are Reload from disk, Keep mine, or Save mine as a copy. If
+  you had no unsaved edits, the file simply reloads, and the reload can be undone.
+- **"This save would leave N of M elements"** means nothing was written yet and a backup
+  was taken. Your options are Save anyway, Undo deletion, or Show versions.
+- **"Deleted or moved"** offers Follow to the new name (if the file was renamed in the same
+  folder), Save again here, or Save As.
+- **"Couldn't save"** appears for errors such as permission denied or a full disk. The app
+  retries automatically, and your changes are kept in recovery.
+
+Other things to know:
+
+- **File → Restore Previous Version…** lists backups with their time, kind and element
+  count. Restoring one is an ordinary edit, so you can undo it.
+- **Closing an Untitled tab that has content** asks whether to Save As or Discard. This is
+  the only dialog the app shows on close, and it never appears on quit.
+- **Shape libraries** are shared by all tabs and persist across restarts. To import one,
+  drag a `.excalidrawlib` file onto the window.
+
+## Where things are stored
+
+| What | Where |
+|---|---|
+| Backups | `~/.local/share/excalidraw-workspace/history/<hash>/` (gzip, one folder per file; `meta.json` names the file) |
+| Unsaved / untitled drawings | `~/.local/share/excalidraw-workspace/recovery/` |
+| Shape library | `~/.local/share/excalidraw-workspace/library/library.excalidrawlib` |
+| Session, preferences, recent files | `~/.config/excalidraw-workspace/{session,preferences,recent}.json` |
+
+How long backups are kept:
+
+- The last 20 saves.
+- The newest backup per hour, for the last 24 h.
+- The newest backup per day, for the last 14 days.
+- Every safety backup (taken before a session's first overwrite, before a mass deletion,
+  before overwriting an external change, or before a restore), for 14 days.
+- Total size is capped at 200 MB per file.
+
+You can change these limits in `preferences.json`:
+
+```json
+{
+  "schema": 1,
+  "theme": "system",
+  "autosaveDelayMs": 1500,
+  "backups": { "keepLast": 20, "hourlyForHours": 24, "dailyForDays": 14, "protectedKindsDays": 14, "maxBytesPerFile": 209715200 }
+}
+```
+
+The theme can also be set from **View → Theme** (System / Light / Dark).
+
+## Security model
+
+- The renderer runs with `contextIsolation`, `sandbox: true` and no Node integration. It is
+  served from a custom `app://` origin with the CSP `script-src 'self'`.
+- It reaches the system only through a small preload bridge.
+- Every IPC payload is validated with zod in the main process.
+- The renderer refers to documents by opaque IDs and never handles arbitrary paths.
+- All non-local requests are cancelled, and the spellchecker's dictionary download is
+  disabled.
+- Navigation, `window.open`, webviews and permissions are locked down.
+
+Details are in [`docs/PLAN.md`](docs/PLAN.md) §12.
+
+## Tests
+
+```bash
+npm run check   # lint + typecheck + unit tests (Vitest)
+```
+
+```bash
+npm run test:e2e   # builds, then runs Playwright e2e tests under xvfb-run
+```
+
+```bash
+sudo bash scripts/verify-deb.sh   # in a throwaway VM: inspects, lintians, installs, smoke-tests and purges the .deb
+```
+
+## License
+
+MIT for this project. Excalidraw is MIT ([© 2020 Excalidraw](https://github.com/excalidraw/excalidraw)).
+Bundled fonts and npm packages are listed with their licenses in `THIRD_PARTY_NOTICES`,
+which is installed to `/usr/share/doc/excalidraw-workspace/`. The icon is an original
+design, not the Excalidraw logo.

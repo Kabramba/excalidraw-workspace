@@ -1,6 +1,6 @@
 # Excalidraw Workspace — Implementation Plan
 
-Status: **draft for review** (no app code written yet).
+Status: **approved and implemented** (M0–M9). See §17 for deviations found during implementation.
 Date: 2026-10-28. Target: Ubuntu 24.04 LTS (amd64), distributed as a `.deb`.
 
 This plan covers what we are building and why each piece is shaped the way it is. Sections:
@@ -21,6 +21,7 @@ This plan covers what we are building and why each piece is shaped the way it is
 14. [Test plan](#14-test-plan)
 15. [Risks and unknowns](#15-risks-and-unknowns)
 16. [Milestones](#16-milestones)
+17. [Implementation notes and deviations](#17-implementation-notes-and-deviations)
 
 ---
 
@@ -955,3 +956,57 @@ Suggested later milestones (out of scope now):
 - An in-place write mode for hard-linked files.
 - An optional AppArmor profile.
 - An apt repository and signing.
+
+---
+
+## 17. Implementation notes and deviations
+
+These came up during M1–M9. The design above is otherwise implemented as written.
+
+**Architecture and API**
+
+- **IPC shape.** The preload exposes a single typed `invoke(channel, payload)` and `on(event, cb)` instead of nested `docs.*` / `backups.*` objects. Channels are still an allowlist (`src/shared/channels.ts`), every payload has a strict zod schema (`src/shared/ipc.ts`), and a compile-time check keeps the two in sync. Main also checks the sender origin. The `docs:openRecent` and `app:setDirtyCount` channels were dropped: recent files are handled entirely in the native menu.
+- **Module layout.** `save-service.ts` became `document-service.ts`, which covers open, reload, save, Save As, external changes and restore. The recovery, session, prefs, recent and library stores share `stores.ts`.
+- **Session restore is built in main.** `app:bootstrap` returns an ordered tab list:
+  1. the previous session (files and untitled tabs);
+  2. orphaned recovery entries;
+  3. argv files.
+
+  File-doc recovery entries are re-keyed to the new docId. If the file is gone, they become "(recovered)" untitled tabs.
+- **Banner focus.** After any banner action, keyboard focus returns to the canvas. Without this, a tool shortcut pressed right after clicking a banner was lost.
+- **Silent reloads.** The machine re-syncs the scene key before handling external events, so an edit made inside the 250 ms throttle window is never discarded by a silent reload. A bug found by e2e.
+
+**Offline and CSP (§12)**
+
+- **CDN font fallback.** Excalidraw always appends an `esm.sh` URL to every `@font-face` src. CSP refused them, so nothing actually left the machine, but every launch logged about 230 violations. A Vite plugin (`excalidrawOffline`) removes the fallback and fails the build if the pattern changes. It applies to the dev pre-bundle too.
+- **Font-subsetting worker.**
+  - Rolldown merged two small Excalidraw chunks into the app entry, so the worker imported the whole app and crashed, and exports silently embedded whole fonts. The worker's dependency closure, computed from Excalidraw's dist at build time, now gets its own chunk (an example SVG went from 352 KB to 46 KB).
+  - The worker's Emscripten glue uses `new Function`, so only the `subset-worker` script is served with `'unsafe-eval'`. Dedicated workers take their CSP from their own response, have no DOM, and cannot reach the bridge.
+  - The page CSP dropped `'wasm-unsafe-eval'` and is `script-src 'self'`.
+- **Spellchecker downloads.** Chromium's spellchecker downloaded Hunspell dictionaries from `redirector.gvt1.com` in the browser process. That traffic is invisible to `webRequest`, so the netlog test missed it. A recording proxy (`--proxy-server`) caught it. The session spellchecker is now off and its download URL is local. The e2e test and the installed-package smoke test both assert zero connection attempts through that proxy.
+- **Mermaid (R13).** Mermaid-to-Excalidraw works offline under the strict CSP (e2e), so R13 is closed.
+
+**Packaging (§13)**
+
+- **Custom maker.** `MakerDebPlus` subclasses electron-installer-debian's `Installer` to:
+  - add files outside `/usr/lib` (MIME XML, notices, mimetype icon, `changelog.Debian.gz`);
+  - install our DEP-5 copyright file instead of Electron's LICENSE;
+  - use exactly our Depends list, not a union with its defaults;
+  - **normalise permissions.** Electron 45's release zip stores 0666/0777 modes, and extraction ignores the umask, so the package would otherwise have shipped world-writable binaries. Shared libraries become 0644 and `chrome-sandbox` stays 4755 root:root.
+- **Depends** = exactly the packages providing the binaries' NEEDED libraries, with `t64 | old` alternatives. `scripts/check-deb-depends.sh` proves coverage.
+- **Window matching.** The real WM_CLASS is `excalidraw-workspace` / `Excalidraw-workspace`, so `StartupWMClass=Excalidraw-workspace`, and `desktopName` is set for Wayland's app_id.
+- **Font licenses** come from each font's own OpenType name table (`packaging/licenses/fonts.txt`). Excalifont, Liberation Sans 1.05 and Xiaolai do not state a clear license in their metadata; the notices point to upstream.
+- **lintian** is clean, with documented overrides for the prebuilt Electron binaries, the setuid sandbox helper, the missing man page and the missing ITP bug.
+
+**New risks found**
+
+- **R16.** `@excalidraw/excalidraw` 0.18.1 pins `@radix-ui/react-tabs@1.0.2`, whose peer range is React ≤ 18, while Excalidraw itself declares React 19. npm reports the mismatch. The only UI using it is the Mermaid / text-to-diagram dialog, which works under React 19.3 (covered by e2e).
+- **R17.** Font license metadata is incomplete for three bundled fonts (see above). Before redistributing the package beyond personal use, check those fonts' upstream licenses.
+
+**Verification summary**
+
+- 132 unit tests (Vitest).
+- 30 e2e tests (Playwright `_electron` under Xvfb, including `unshare -n` and the recording proxy).
+- `scripts/verify-deb.sh`: dpkg-deb -I / -c checks, depends check, lintian, apt install, desktop-file-validate, xdg-mime type and default handler, and a smoke test of the installed binary as a non-root user with both the namespace sandbox and the forced setuid sandbox (zero network attempts), a negative control (non-setuid helper refused), then remove and purge.
+
+All of these pass in the cloud VM. The real AppArmor and Wayland behaviour still needs a check on a real desktop (§14.4).
