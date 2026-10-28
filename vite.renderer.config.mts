@@ -1,14 +1,78 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+/**
+ * Files of Excalidraw's prod build that its font-subsetting worker imports
+ * (transitively). They must stay out of the app's entry chunk, otherwise the
+ * worker would import the whole app (React, DOM code) and crash on load.
+ */
+function subsetWorkerDeps(): string[] {
+  const dir = path.resolve(__dirname, 'node_modules/@excalidraw/excalidraw/dist/prod');
+  const seen = new Set<string>();
+  const queue = ['subset-worker.chunk.js', 'subset-shared.chunk.js'];
+  while (queue.length) {
+    const f = queue.pop()!;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const src = readFileSync(path.join(dir, f), 'utf8');
+    for (const m of src.matchAll(/(?:import|from)\s*"\.\/([^"]+\.js)"/g)) queue.push(m[1]!);
+  }
+  seen.delete('subset-worker.chunk.js');
+  return [...seen];
+}
+const workerDeps = subsetWorkerDeps();
+
+/**
+ * Excalidraw always appends an esm.sh CDN URL after EXCALIDRAW_ASSET_PATH when
+ * it builds @font-face sources. We serve every font locally, so drop that
+ * fallback at build time (docs/PLAN.md §12). Fails the build if the pattern is
+ * not found, so an Excalidraw upgrade cannot silently reintroduce the CDN.
+ */
+function excalidrawOffline(): Plugin {
+  let patched = 0;
+  const push = /(\w+)\.push\(\s*new URL\(\s*(\w+)\s*,\s*([\w$]+)\.ASSETS_FALLBACK_URL\s*\)\s*\)/g;
+  return {
+    name: 'excalidraw-offline',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.includes('@excalidraw/excalidraw/dist/') || !code.includes('ASSETS_FALLBACK_URL'))
+        return null;
+      const out = code
+        .replace(push, '$1')
+        .replace(/https:\/\/esm\.sh\//g, '/excalidraw-assets/cdn-disabled/');
+      if (out !== code) patched++;
+      return { code: out, map: null };
+    },
+    buildEnd() {
+      if (this.environment?.config.command === 'build' && patched === 0) {
+        this.error('excalidraw-offline: CDN font fallback pattern not found; update the patch');
+      }
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [excalidrawOffline(), react()],
   publicDir: 'src/renderer/public',
   worker: { format: 'es' },
   build: {
     target: 'esnext',
     sourcemap: true,
     chunkSizeWarningLimit: 8000,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'excalidraw-subset',
+              test: (id: string) => workerDeps.some((f) => id.endsWith(`/dist/prod/${f}`)),
+            },
+          ],
+        },
+      },
+    },
   },
   // Excalidraw's prebuilt ESM bundle does not need pre-bundling in dev.
   optimizeDeps: { exclude: ['@excalidraw/excalidraw'] },

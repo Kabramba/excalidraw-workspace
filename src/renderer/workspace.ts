@@ -4,7 +4,7 @@ import { DocController, type DocControllerInit } from './editor/doc-controller';
 import { libraryHub } from './editor/library';
 import { invoke, onEvent } from './ipc';
 import { getTab, patchTab, toast, ui, type TabMeta } from './state/ui-store';
-import { stats } from './test-hooks';
+import { probes, stats } from './test-hooks';
 
 let tabSeq = 0;
 const newTabId = () => `t${Date.now().toString(36)}${(tabSeq++).toString(36)}`;
@@ -36,7 +36,7 @@ export class Workspace {
     this.autosaveDelay = boot.prefs.autosaveDelayMs;
     ui.set((s) => ({ ...s, theme: boot.effectiveTheme }));
     if (boot.isTest) {
-      (window as unknown as { __exw: unknown }).__exw = { ws: this, ui, stats };
+      (window as unknown as { __exw: unknown }).__exw = { ws: this, ui, stats, probes };
     }
 
     onEvent('docs:opened', (results) => this.handleOpenResults(results, true));

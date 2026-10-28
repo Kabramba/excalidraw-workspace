@@ -6,7 +6,7 @@ export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
 
 export const PROD_CSP = [
   "default-src 'none'",
-  "script-src 'self' 'wasm-unsafe-eval'",
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data: blob:",
@@ -17,6 +17,22 @@ export const PROD_CSP = [
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
+
+/**
+ * CSP for Excalidraw's font-subsetting worker only. Its Emscripten (embind)
+ * glue builds functions with `new Function`, so it needs 'unsafe-eval'. A
+ * dedicated worker has no DOM and no access to the preload bridge; the page
+ * itself keeps PROD_CSP.
+ */
+export const SUBSET_WORKER_CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'",
+  "connect-src 'self' data: blob:",
+].join('; ');
+
+export function cspForAsset(file: string): string {
+  return /(^|\/)subset-worker\.chunk[^/]*\.js$/.test(file) ? SUBSET_WORKER_CSP : PROD_CSP;
+}
 
 /** Dev-only: Vite HMR needs inline/eval scripts and a websocket. */
 export function devCsp(devOrigin: string): string {

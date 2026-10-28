@@ -1,7 +1,6 @@
 import { app, nativeTheme, session } from 'electron';
 import path from 'node:path';
 import { resolveAppDirs } from './core/paths';
-import { PROD_CSP } from './core/url-policy';
 import { matchShortcut } from './core/shortcuts';
 import { installAppProtocol, registerSchemePrivileges } from './app/protocol';
 import { hardenSession, installGlobalHardening } from './app/security';
@@ -10,6 +9,7 @@ import { AppController, fileArgs } from './app/controller';
 import { buildMenu } from './app/menu';
 import { installQuitHandling } from './app/quit';
 import { registerIpc } from './ipc/router';
+import { installTestReport } from './app/test-report';
 
 const devServerUrl: string | undefined = MAIN_WINDOW_VITE_DEV_SERVER_URL || undefined;
 const devOrigin = devServerUrl ? new URL(devServerUrl).origin : undefined;
@@ -48,7 +48,7 @@ function start(): void {
       devOrigin,
       netLogPath: process.env.EXW_TEST_NETLOG,
     });
-    installAppProtocol(session.defaultSession, rendererRoot(__dirname), PROD_CSP);
+    installAppProtocol(session.defaultSession, rendererRoot(__dirname));
     await controller.init(process.argv, process.cwd());
     registerIpc(controller.handlers(), devOrigin);
     controller.onMenuStateChanged = () => buildMenu(controller);
@@ -64,6 +64,7 @@ function start(): void {
     });
     controller.win = win;
     quit.attachWindow(win);
+    if (isTest && process.env.EXW_TEST_REPORT) installTestReport(win, process.env.EXW_TEST_REPORT);
     win.webContents.on('before-input-event', (event, input) => {
       const hit = matchShortcut(input);
       if (!hit) return;

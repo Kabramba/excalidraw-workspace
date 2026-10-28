@@ -1,7 +1,7 @@
 import { protocol, type Session } from 'electron';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { APP_SCHEME, resolveAppUrl } from '../core/url-policy';
+import { APP_SCHEME, cspForAsset, resolveAppUrl } from '../core/url-policy';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -37,7 +37,7 @@ export function registerSchemePrivileges(): void {
   ]);
 }
 
-export function installAppProtocol(ses: Session, rootDir: string, csp: string): void {
+export function installAppProtocol(ses: Session, rootDir: string): void {
   ses.protocol.handle(APP_SCHEME, async (request) => {
     const file = resolveAppUrl(request.url, rootDir);
     if (!file) return new Response('Forbidden', { status: 403 });
@@ -50,8 +50,8 @@ export function installAppProtocol(ses: Session, rootDir: string, csp: string): 
           'Content-Type': type,
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'no-cache',
-          // Sent on every response so documents and workers both get it.
-          'Content-Security-Policy': csp,
+          // Sent on every response so documents and workers both get one.
+          'Content-Security-Policy': cspForAsset(file),
         },
       });
     } catch {
