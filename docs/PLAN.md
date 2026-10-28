@@ -914,6 +914,19 @@ See §13.5 (`verify-deb.sh` + `smoke-installed.mjs`).
 | R14 | `electron-installer-debian` has no hook for extra files outside `/usr/lib/<name>`. | M / L | §13.1 wrapper maker. |
 | R15 | The `--remote-debugging-port` switch stays usable on the installed app (needed for the CDP smoke test). | — / L | Local-only port and a personal-use app. If you prefer, we can refuse the switch in packaged builds unless `EXW_ALLOW_CDP=1` is set. |
 
+### 15.1 Spike results (M1)
+
+- **R1 (multiple instances), resolved, keep the single-renderer design.** Measured with two `<Excalidraw>` instances, one hidden with `visibility:hidden` + `inert`:
+  - Copy, cut and paste only affect the focused instance.
+  - Undo/redo history is fully per instance.
+  - The JS heap was about 12 MB with two empty editors.
+
+  Two findings shape §6/D9:
+  1. After switching tabs, **keyboard focus must be moved explicitly**: `.excalidraw` container `.focus()`. Otherwise keys go nowhere.
+  2. An instance that was **mounted while hidden** drops its very first pointer-down, because Excalidraw's shared module-level gesture state never sees it. Instances that are mounted visible (lazy mount on activation, D9) do not show this, and neither do instances that were hidden and then shown again. Lazy mount is therefore required, not just an optimisation, and session restore mounts only the active tab.
+- **R3 (Vite 8 + Excalidraw 0.18.1):** the production build worked unchanged with `optimizeDeps.exclude` and `worker.format: 'es'`. No `process.env` define is needed, since the 0.18.1 prod bundle has no `process.env` references. Vite also emits Excalidraw's CSS-referenced fonts into `assets/`. The font-subsetting worker is checked under the CSP in M7.
+- **Root vs. sandbox:** `app.enableSandbox()` overrides `--no-sandbox` and makes every child process FATAL when the user is root. The app therefore calls `enableSandbox()` only when `--no-sandbox` is absent. Production users are never root, and the `.deb` smoke test runs as non-root with the full sandbox.
+
 ---
 
 ## 16. Milestones
