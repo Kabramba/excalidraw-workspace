@@ -28,7 +28,6 @@ const empty = z.object({}).strict();
 export const requestSchemas = {
   'docs:openDialog': empty,
   'docs:openPaths': z.object({ paths: z.array(absPathSchema).min(1).max(64) }).strict(),
-  'docs:openRecent': z.object({ path: absPathSchema }).strict(),
   'docs:newUntitled': z.object({ title: z.string().min(1).max(256) }).strict(),
   'docs:save': z
     .object({
@@ -84,7 +83,6 @@ export const requestSchemas = {
   'shell:openExternal': z.object({ url: z.string().max(4096) }).strict(),
   'app:bootstrap': empty,
   'app:flushDone': z.object({ requestId: z.string().max(64) }).strict(),
-  'app:setDirtyCount': z.object({ count: z.number().int().min(0).max(10_000) }).strict(),
 } as const;
 
 export type Channel = keyof typeof requestSchemas;
@@ -120,7 +118,6 @@ export interface BootstrapState {
 export interface ResponseMap {
   'docs:openDialog': OpenResult[];
   'docs:openPaths': OpenResult[];
-  'docs:openRecent': OpenResult;
   'docs:newUntitled': { docId: DocId };
   'docs:save': SaveResult;
   'docs:saveAs': SaveAsResult;
@@ -145,7 +142,6 @@ export interface ResponseMap {
   'shell:openExternal': void;
   'app:bootstrap': BootstrapState;
   'app:flushDone': void;
-  'app:setDirtyCount': void;
 }
 
 // ------------------------------------------------------------------ events (main -> renderer)
@@ -163,10 +159,6 @@ export type MenuCommand =
   | 'lastTab'
   | 'restoreVersion'
   | 'reveal'
-  | 'zoomIn'
-  | 'zoomOut'
-  | 'zoomReset'
-  | 'exportImage'
   | 'focusEditor';
 
 export interface EventMap {

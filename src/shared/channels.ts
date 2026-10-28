@@ -4,7 +4,6 @@
 export const CHANNELS = [
   'docs:openDialog',
   'docs:openPaths',
-  'docs:openRecent',
   'docs:newUntitled',
   'docs:save',
   'docs:saveAs',
@@ -29,7 +28,6 @@ export const CHANNELS = [
   'shell:openExternal',
   'app:bootstrap',
   'app:flushDone',
-  'app:setDirtyCount',
 ] as const;
 
 export const EVENTS = [

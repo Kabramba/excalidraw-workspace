@@ -142,3 +142,21 @@ export async function selectAllAndDelete(page: Page): Promise<void> {
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
 }
+
+/**
+ * Real X11 key presses via xdotool. Playwright's CDP-injected keys skip
+ * Electron's before-input-event, which is where app shortcuts live.
+ */
+export async function xkey(
+  app: import('@playwright/test').ElectronApplication,
+  combo: string,
+): Promise<void> {
+  const { execFileSync } = await import('node:child_process');
+  const id = await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]!;
+    win.focus();
+    return win.getNativeWindowHandle().readUInt32LE(0);
+  });
+  execFileSync('xdotool', ['windowfocus', '--sync', String(id)]);
+  execFileSync('xdotool', ['key', '--clearmodifiers', combo]);
+}

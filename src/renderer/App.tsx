@@ -20,6 +20,15 @@ function useEditorIds(): string {
 export function App() {
   const ids = useEditorIds();
   const theme = useUi((s) => s.theme);
+  const title = useUi((s) => {
+    const t = s.tabs.find((x) => x.tabId === s.activeTabId);
+    if (!t) return 'Excalidraw Workspace';
+    const dirty = t.status !== 'clean' && t.status !== 'loading' && t.status !== 'untitled';
+    return `${dirty ? '● ' : ''}${t.title} — Excalidraw Workspace`;
+  });
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   useEffect(() => installDropInterceptor(), []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

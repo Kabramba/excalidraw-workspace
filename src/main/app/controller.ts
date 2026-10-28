@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron';
 import path from 'node:path';
 import type { BootTab, BootstrapState, EventMap, EventName } from '../../shared/ipc';
-import type { OpenResult, RecoveryEntry, SessionV1 } from '../../shared/model';
+import type { OpenResult, RecoveryEntry, SessionV1, ThemePref } from '../../shared/model';
 import { IPC_PREFIX } from '../../shared/channels';
 import { BackupStore } from '../core/backup-store';
 import { DocumentRegistry } from '../core/document-registry';
@@ -244,9 +244,33 @@ export class AppController {
     this.win.focus();
   }
 
+  /** Called whenever the menu must reflect new state (recent files, theme). */
+  onMenuStateChanged: () => void = () => undefined;
+
   private async addRecent(p: string): Promise<void> {
+    if (this.recent.list()[0] === p) return;
     await this.recent.add(p);
     this.send('recent:changed', { paths: this.recent.list() });
+    this.onMenuStateChanged();
+  }
+
+  async clearRecent(): Promise<void> {
+    await this.recent.clear();
+    this.onMenuStateChanged();
+  }
+
+  async setTheme(theme: ThemePref): Promise<void> {
+    await this.prefs.set({ theme });
+    nativeTheme.themeSource = theme;
+    this.onMenuStateChanged();
+  }
+
+  /** nativeTheme 'updated' (system change or themeSource change). */
+  broadcastTheme(): void {
+    this.send('theme:changed', {
+      effective: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+      source: this.prefs.get().theme,
+    });
   }
 
   async openPaths(paths: readonly string[]): Promise<OpenResult[]> {
@@ -266,6 +290,12 @@ export class AppController {
       return;
     }
     const results = await this.openPaths(paths);
+    for (const r of results) {
+      if (r.status === 'rejected' && this.recent.list().includes(r.path)) {
+        await this.recent.remove(r.path);
+        this.onMenuStateChanged();
+      }
+    }
     if (results.length) this.send('docs:opened', results);
     this.focusWindow();
   }
@@ -285,14 +315,6 @@ export class AppController {
         return this.openPaths(res.filePaths);
       },
       'docs:openPaths': async ({ paths }) => this.openPaths(paths),
-      'docs:openRecent': async ({ path: p }) => {
-        if (!this.recent.list().includes(p)) {
-          return { status: 'rejected', path: p, reason: 'not in recent files' };
-        }
-        const [r] = await this.openPaths([p]);
-        if (r!.status === 'rejected') await this.recent.remove(p);
-        return r!;
-      },
       'docs:newUntitled': async ({ title }) => ({ docId: this.docs.newUntitled(title).docId }),
       'docs:save': async (req) => this.docs.save(req),
       'docs:saveAs': async ({ docId, content, asCopy }) => {
@@ -361,6 +383,7 @@ export class AppController {
       'prefs:set': async ({ patch }) => {
         const next = await this.prefs.set(patch);
         nativeTheme.themeSource = next.theme;
+        this.onMenuStateChanged();
         return next;
       },
       'library:load': async () => this.library.load(),
@@ -388,7 +411,6 @@ export class AppController {
         this.flushWaiters.get(requestId)?.();
         this.flushWaiters.delete(requestId);
       },
-      'app:setDirtyCount': async () => undefined,
     };
   }
 }

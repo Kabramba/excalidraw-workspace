@@ -475,31 +475,7 @@ export class Workspace {
       case 'focusEditor':
         this.focusActiveEditor();
         return;
-      case 'zoomIn':
-      case 'zoomOut':
-      case 'zoomReset':
-      case 'exportImage':
-        this.editorShortcut(cmd);
-        return;
     }
-  }
-
-  /** Forwards view commands to the active editor as its own keyboard shortcuts. */
-  private editorShortcut(cmd: 'zoomIn' | 'zoomOut' | 'zoomReset' | 'exportImage'): void {
-    const host = document.querySelector<HTMLElement>(
-      `[data-tab-id="${ui.get().activeTabId}"] .excalidraw`,
-    );
-    if (!host) return;
-    const map = {
-      zoomIn: { key: '=', code: 'Equal', shiftKey: false },
-      zoomOut: { key: '-', code: 'Minus', shiftKey: false },
-      zoomReset: { key: '0', code: 'Digit0', shiftKey: false },
-      exportImage: { key: 'E', code: 'KeyE', shiftKey: true },
-    }[cmd];
-    host.focus({ preventScroll: true });
-    host.dispatchEvent(
-      new KeyboardEvent('keydown', { ...map, ctrlKey: true, bubbles: true, cancelable: true }),
-    );
   }
 }
 
