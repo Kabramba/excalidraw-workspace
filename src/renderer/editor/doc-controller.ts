@@ -180,11 +180,15 @@ export class DocController {
   dispatch(event: MachineEvent): void {
     if (this.disposed) return;
     if (
-      (event.type === 'DEBOUNCE' || event.type === 'FLUSH' || event.type.startsWith('USER_')) &&
+      (event.type === 'DEBOUNCE' ||
+        event.type === 'FLUSH' ||
+        event.type.startsWith('USER_') ||
+        event.type.startsWith('EXTERNAL_')) &&
       this.api &&
       !this.applying
     ) {
-      // Make sure the machine knows the latest key before it decides to save.
+      // Make sure the machine knows the latest key before it decides to save
+      // or to silently reload (an edit inside the throttle window must count).
       this.keyTick.cancel();
       const key = apiSceneKey(this.api);
       if (key !== this.state.currentKey && this.state.status !== 'loading') {

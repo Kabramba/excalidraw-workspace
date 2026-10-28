@@ -22,7 +22,10 @@ function relative(ms: number): string {
   return `${Math.round(s / 86400)} days ago`;
 }
 
-const close = () => ui.set((s) => ({ ...s, dialog: null }));
+const close = () => {
+  ui.set((s) => ({ ...s, dialog: null }));
+  workspace.focusActiveEditor();
+};
 
 function RestoreDialog({ tabId }: { tabId: string }) {
   const tab = getTab(tabId);

@@ -15,6 +15,7 @@ type W = {
       get(): {
         tabs: Array<{
           tabId: string;
+          docId: string;
           title: string;
           status: string;
           path: string | null;
@@ -94,4 +95,50 @@ export async function drawRect(page: Page, x: number, y: number, w = 120, h = 80
   await page.mouse.move(x + w, y + h, { steps: 4 });
   await page.mouse.up();
   await page.keyboard.press('Escape');
+}
+
+/** Draws a rectangle and waits until the document has registered the edit. */
+export async function drawEdit(page: Page, x: number, y: number): Promise<void> {
+  const before = await page.evaluate(() => {
+    const w = window as unknown as W;
+    return w.__exw.ws.controllers.get(w.__exw.ui.get().activeTabId!)!.machine.currentKey;
+  });
+  await drawRect(page, x, y);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const w = window as unknown as W;
+        return w.__exw.ws.controllers.get(w.__exw.ui.get().activeTabId!)!.machine.currentKey;
+      }),
+    )
+    .not.toBe(before);
+}
+
+export async function bannerKind(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const w = window as unknown as W;
+    const s = w.__exw.ui.get();
+    return s.tabs.find((t) => t.tabId === s.activeTabId)?.banner?.kind ?? null;
+  });
+}
+
+export async function invokeIpc<T = unknown>(
+  page: Page,
+  channel: string,
+  payload: unknown,
+): Promise<T> {
+  return page.evaluate(([c, p]) => (window as any).exw.invoke(c, p), [
+    channel,
+    payload,
+  ] as const) as Promise<T>;
+}
+
+export async function selectAllAndDelete(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as W;
+    const id = w.__exw.ui.get().activeTabId;
+    (document.querySelector(`[data-tab-id="${id}"] .excalidraw`) as HTMLElement).focus();
+  });
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
 }

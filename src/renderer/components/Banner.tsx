@@ -126,7 +126,13 @@ export function Banner() {
   return (
     <div className={`banner banner-${tone}`} role="status" data-banner={b.kind}>
       <div className="banner-body">{body}</div>
-      <div className="banner-actions">{actions}</div>
+      <div
+        className="banner-actions"
+        // Hand keyboard focus back to the canvas after any banner action.
+        onClick={() => setTimeout(() => workspace.focusActiveEditor(), 0)}
+      >
+        {actions}
+      </div>
     </div>
   );
 }

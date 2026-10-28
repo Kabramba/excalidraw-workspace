@@ -12,6 +12,7 @@ import { LibraryStore, PrefsStore, RecentStore, RecoveryStore, SessionStore } fr
 import { isSafeExternalUrl } from '../core/url-policy';
 import type { Handlers } from '../ipc/router';
 import { readFile } from 'node:fs/promises';
+import { FileWatcher } from './watcher';
 
 const FILE_FILTERS = [
   { name: 'Excalidraw drawings', extensions: ['excalidraw', 'json'] },
@@ -38,6 +39,7 @@ export class AppController {
   readonly prefs: PrefsStore;
   readonly recent: RecentStore;
   readonly library: LibraryStore;
+  readonly watcher: FileWatcher;
   win: BrowserWindow | null = null;
   private pendingArgs: string[] = [];
   private rendererReady = false;
@@ -56,6 +58,9 @@ export class AppController {
       this.registry,
       this.backups,
       {
+        onOpened: (rec) => rec.path && this.watcher.watch(rec.docId, rec.path),
+        onClosed: (rec) => this.watcher.unwatch(rec.docId),
+        onRetargeted: (rec) => rec.path && this.watcher.watch(rec.docId, rec.path),
         onSaved: (rec) => {
           if (rec.path) void this.addRecent(rec.path);
         },
@@ -63,6 +68,7 @@ export class AppController {
       },
       () => this.prefs.get().backups,
     );
+    this.watcher = new FileWatcher(this.docs, (ev) => this.send('docs:externalChange', ev));
   }
 
   async init(argv: readonly string[], cwd: string): Promise<void> {

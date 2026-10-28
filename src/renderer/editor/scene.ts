@@ -6,26 +6,16 @@ import {
   serializeAsJSON,
 } from '@excalidraw/excalidraw';
 import type { ExcalidrawImperativeAPI, BinaryFiles, AppState } from '@excalidraw/excalidraw/types';
+import { computeSceneKey } from './scene-key';
 
 type Elements = Parameters<typeof hashElementsVersion>[0];
 
-/**
- * Dirty key (docs/PLAN.md D7): element versions + the four appState fields a
- * .excalidraw file stores + which image files are referenced and loaded.
- * Selection, scroll, zoom and pointer moves do not change it.
- */
 export function sceneKey(
   elements: Elements,
   appState: Pick<AppState, 'viewBackgroundColor' | 'gridModeEnabled' | 'gridSize' | 'gridStep'>,
   files: BinaryFiles,
 ): string {
-  let extra = `${appState.viewBackgroundColor}|${appState.gridModeEnabled}|${appState.gridSize}|${appState.gridStep}`;
-  for (const el of elements) {
-    if (el.type === 'image' && !el.isDeleted && el.fileId) {
-      extra += `|${el.fileId}${files[el.fileId]?.dataURL ? '+' : '-'}`;
-    }
-  }
-  return `${hashElementsVersion(elements)}:${hashString(extra)}`;
+  return computeSceneKey(elements, appState, files, { hashElementsVersion, hashString });
 }
 
 export function apiSceneKey(api: ExcalidrawImperativeAPI): string {
