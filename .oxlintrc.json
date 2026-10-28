@@ -16,6 +16,10 @@
     "unicorn/no-empty-file": "off",
     "react/react-in-jsx-scope": "off",
     "import/no-unassigned-import": "off",
-    "unicorn/require-module-specifiers": "off"
+    "unicorn/require-module-specifiers": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/no-array-fill-with-reference-type": "off"
   }
 }
