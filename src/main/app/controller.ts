@@ -10,6 +10,7 @@ import { checkOpenPath, LIBRARY_EXTENSIONS } from '../core/path-policy';
 import type { AppDirs } from '../core/paths';
 import { LibraryStore, PrefsStore, RecentStore, RecoveryStore, SessionStore } from '../core/stores';
 import { isSafeExternalUrl } from '../core/url-policy';
+import { fileArgs } from '../core/argv';
 import type { Handlers } from '../ipc/router';
 import { readFile } from 'node:fs/promises';
 import { FileWatcher } from './watcher';
@@ -19,15 +20,7 @@ const FILE_FILTERS = [
   { name: 'All files', extensions: ['*'] },
 ];
 
-/** Picks file arguments out of a command line (skips switches and the app path). */
-export function fileArgs(argv: readonly string[], cwd: string): string[] {
-  return argv
-    .slice(1)
-    .filter((a) => !a.startsWith('-'))
-    .filter((a) => /\.(excalidraw|json)$/i.test(a))
-    .map((a) => (a.startsWith('file://') ? decodeURIComponent(new URL(a).pathname) : a))
-    .map((a) => path.resolve(cwd, a));
-}
+export { fileArgs } from '../core/argv';
 
 /** Owns all main-process state and implements the IPC handlers. */
 export class AppController {

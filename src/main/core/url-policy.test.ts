@@ -1,31 +1,41 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isAllowedRequest, isInternalUrl, isSafeExternalUrl, resolveAppUrl } from './url-policy';
 
-const root = '/opt/app/renderer/main_window';
+const root = path.resolve('/opt/app/renderer/main_window');
+const under = (...p: string[]) => path.join(root, ...p);
 
 describe('resolveAppUrl', () => {
   it('maps paths under the root', () => {
-    expect(resolveAppUrl('app://excalidraw-workspace/index.html', root)).toBe(`${root}/index.html`);
-    expect(resolveAppUrl('app://excalidraw-workspace/', root)).toBe(`${root}/index.html`);
+    expect(resolveAppUrl('app://excalidraw-workspace/index.html', root)).toBe(under('index.html'));
+    expect(resolveAppUrl('app://excalidraw-workspace/', root)).toBe(under('index.html'));
     expect(resolveAppUrl('app://excalidraw-workspace/assets/a%20b.js?x=1', root)).toBe(
-      `${root}/assets/a b.js`,
+      under('assets', 'a b.js'),
     );
   });
 
   it('refuses traversal, other hosts and other schemes', () => {
     expect(resolveAppUrl('app://excalidraw-workspace/../../etc/passwd', root)).toBe(
-      `${root}/etc/passwd`,
+      under('etc', 'passwd'),
     );
     expect(resolveAppUrl('app://excalidraw-workspace/%2e%2e/%2e%2e/etc/passwd', root)).toBe(
-      `${root}/etc/passwd`,
+      under('etc', 'passwd'),
     );
     expect(resolveAppUrl('app://excalidraw-workspace/..%2f..%2fetc%2fpasswd', root)).toBe(
-      `${root}/etc/passwd`,
+      under('etc', 'passwd'),
     );
     expect(resolveAppUrl('app://evil/index.html', root)).toBeNull();
     expect(resolveAppUrl('file:///etc/passwd', root)).toBeNull();
     expect(resolveAppUrl('app://excalidraw-workspace/a%00b', root)).toBeNull();
     expect(resolveAppUrl('app://excalidraw-workspace/%E0%A4%A', root)).toBeNull();
+  });
+
+  it('refuses encoded backslash traversal on every platform', () => {
+    // On Windows "..\\..\\windows" would escape the root; on POSIX the guard
+    // is conservative and refuses any relative path starting with "..".
+    expect(
+      resolveAppUrl('app://excalidraw-workspace/..%5C..%5Cwindows%5Cwin.ini', root),
+    ).toBeNull();
   });
 });
 

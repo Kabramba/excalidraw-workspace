@@ -4,9 +4,9 @@ THIRD-PARTY NOTICES — Excalidraw Workspace 0.1.0
 Excalidraw Workspace itself is MIT licensed (see /usr/share/doc/excalidraw-workspace/copyright).
 It bundles the following third-party software.
 
-Electron and Chromium are shipped unmodified in /usr/lib/excalidraw-workspace/;
-their licenses are in /usr/lib/excalidraw-workspace/LICENSE and
-/usr/lib/excalidraw-workspace/LICENSES.chromium.html.
+Electron and Chromium are shipped unmodified next to the app executable
+(Linux: /usr/lib/excalidraw-workspace/); their licenses are in the LICENSE and
+LICENSES.chromium.html files there.
 
 ==============================================================================
 @excalidraw/excalidraw 0.18.1 — MIT

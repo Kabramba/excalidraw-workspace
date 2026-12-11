@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -16,7 +16,9 @@ export interface Profile {
 
 /** A throwaway XDG profile + documents folder so tests never touch real data. */
 export function makeProfile(): Profile {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'exw-e2e-'));
+  // realpath: Windows temp dirs may be 8.3 short names (RUNNER~1) while the app
+  // reports long real paths.
+  const root = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'exw-e2e-')));
   const p = {
     root,
     config: path.join(root, 'config'),

@@ -2,7 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { useTmpDir } from '../../test/tmp';
-import { atomicWrite } from './atomic-write';
+import { atomicWrite, renameWithRetry } from './atomic-write';
+
+const posixOnly = it.skipIf(process.platform === 'win32');
 
 const tmp = useTmpDir();
 
@@ -13,21 +15,25 @@ describe('atomicWrite', () => {
     const real = await atomicWrite(f, 'hello');
     expect(real).toBe(await fs.realpath(f));
     expect(await fs.readFile(f, 'utf8')).toBe('hello');
-    const mode = (await fs.stat(f)).mode & 0o777;
-    expect(mode).toBe(0o666 & ~process.umask());
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(f)).mode & 0o777).toBe(0o666 & ~process.umask());
+    }
   });
 
-  it.each([0o600, 0o644, 0o664, 0o640, 0o755])('preserves existing mode %o', async (mode) => {
-    const d = tmp();
-    const f = path.join(d, 'a.excalidraw');
-    await fs.writeFile(f, 'old');
-    await fs.chmod(f, mode);
-    await atomicWrite(f, 'new');
-    expect(await fs.readFile(f, 'utf8')).toBe('new');
-    expect((await fs.stat(f)).mode & 0o7777).toBe(mode);
-  });
+  posixOnly.each([0o600, 0o644, 0o664, 0o640, 0o755])(
+    'preserves existing mode %o',
+    async (mode) => {
+      const d = tmp();
+      const f = path.join(d, 'a.excalidraw');
+      await fs.writeFile(f, 'old');
+      await fs.chmod(f, mode);
+      await atomicWrite(f, 'new');
+      expect(await fs.readFile(f, 'utf8')).toBe('new');
+      expect((await fs.stat(f)).mode & 0o7777).toBe(mode);
+    },
+  );
 
-  it('writes through a symlink and keeps the link', async () => {
+  posixOnly('writes through a symlink and keeps the link', async () => {
     const d = tmp();
     const target = path.join(d, 'real.excalidraw');
     const link = path.join(d, 'link.excalidraw');
@@ -54,7 +60,7 @@ describe('atomicWrite', () => {
     expect(await fs.readdir(d)).toEqual(['a.excalidraw']);
   });
 
-  it('fails cleanly when the directory is not writable', async () => {
+  posixOnly('fails cleanly when the directory is not writable', async () => {
     if (process.getuid?.() === 0) return; // root bypasses permission bits
     const d = tmp();
     const f = path.join(d, 'a.excalidraw');
@@ -81,5 +87,63 @@ describe('atomicWrite', () => {
     const big = 'x'.repeat(20 * 1024 * 1024);
     await atomicWrite(f, big);
     expect((await fs.stat(f)).size).toBe(big.length);
+  });
+});
+
+describe('Windows rules (exercised on every platform)', () => {
+  it('refuses a read-only target up front and leaves it untouched', async () => {
+    const d = tmp();
+    const f = path.join(d, 'a.excalidraw');
+    await fs.writeFile(f, 'original');
+    await fs.chmod(f, 0o444);
+    try {
+      await expect(atomicWrite(f, 'new', { platform: 'win32' })).rejects.toMatchObject({
+        code: 'EACCES',
+      });
+      expect(await fs.readFile(f, 'utf8')).toBe('original');
+      expect(await fs.readdir(d)).toEqual(['a.excalidraw']);
+    } finally {
+      await fs.chmod(f, 0o644);
+    }
+  });
+
+  it('retries a rename blocked by a transient lock (antivirus, OneDrive)', async () => {
+    const d = tmp();
+    const f = path.join(d, 'a.excalidraw');
+    await fs.writeFile(f, 'original');
+    let calls = 0;
+    const flaky = async (a: string, b: string) => {
+      if (++calls <= 3) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      await fs.rename(a, b);
+    };
+    await atomicWrite(f, 'new', { platform: 'win32', rename: flaky });
+    expect(calls).toBe(4);
+    expect(await fs.readFile(f, 'utf8')).toBe('new');
+  });
+
+  it('gives up after the retry budget and cleans up', async () => {
+    const d = tmp();
+    const f = path.join(d, 'a.excalidraw');
+    await fs.writeFile(f, 'original');
+    const locked = async () => {
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+    };
+    await expect(
+      atomicWrite(f, 'new', { platform: 'win32', rename: locked }),
+    ).rejects.toMatchObject({
+      code: 'EPERM',
+    });
+    expect(await fs.readFile(f, 'utf8')).toBe('original');
+    expect(await fs.readdir(d)).toEqual(['a.excalidraw']);
+  }, 15_000);
+
+  it('does not retry on POSIX', async () => {
+    let calls = 0;
+    const busy = async () => {
+      calls++;
+      throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+    };
+    await expect(renameWithRetry('a', 'b', 'linux', busy)).rejects.toMatchObject({ code: 'EBUSY' });
+    expect(calls).toBe(1);
   });
 });

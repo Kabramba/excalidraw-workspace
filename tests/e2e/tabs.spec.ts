@@ -23,7 +23,7 @@ test('opens files from argv with title, tooltip and clean state', async () => {
   expect(t.status).toBe('clean');
   await expect(page.locator(`.tab[data-tab-id="${t.tabId}"]`)).toHaveAttribute(
     'title',
-    new RegExp(basic),
+    new RegExp(basic.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
   );
   expect(await elementCount(page)).toBe(4);
   await page.screenshot({ path: path.join(repoRoot, 'docs/screenshots/basic.png') });

@@ -49,12 +49,17 @@ export function mapFsError(err: unknown): Extract<SaveResult, { status: 'error' 
     ENOSPC: 'ENOSPC',
     EDQUOT: 'ENOSPC',
     EIO: 'EIO',
+    EBUSY: 'EBUSY',
     ENOENT: 'ENOENT_DIR',
     ENOTDIR: 'ENOENT_DIR',
   };
   const code = table[e?.code ?? ''] ?? 'UNKNOWN';
   const messages: Record<SaveErrorCode, string> = {
-    EACCES: 'Permission denied',
+    EACCES:
+      process.platform === 'win32'
+        ? 'Permission denied (the file may be read-only or open in another program)'
+        : 'Permission denied',
+    EBUSY: 'The file is in use by another program',
     EROFS: 'The file system is read-only',
     ENOSPC: 'The disk is full',
     EIO: 'Input/output error',

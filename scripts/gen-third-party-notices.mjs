@@ -12,17 +12,20 @@ const rule = (c = '=') => c.repeat(78);
 function licenseText(dir) {
   if (!existsSync(dir)) return null;
   const f = readdirSync(dir).find((n) => /^(licen[sc]e|copying)(\.|$|-)/i.test(n));
-  return f ? readFileSync(path.join(dir, f), 'utf8').trim() : null;
+  return f ? readFileSync(path.join(dir, f), 'utf8').replace(/\r\n?/g, '\n').trim() : null;
 }
 
 // npm exits non-zero for peer-range warnings (Excalidraw pins an old
 // @radix-ui/react-tabs that predates React 19); the JSON is still complete.
 let raw;
 try {
-  raw = execFileSync('npm', ['ls', '--omit=dev', '--all', '--json', '--long'], {
+  // On Windows npm is npm.cmd, which Node only runs through a shell.
+  const win = process.platform === 'win32';
+  raw = execFileSync(win ? 'npm.cmd' : 'npm', ['ls', '--omit=dev', '--all', '--json', '--long'], {
     cwd: root,
     maxBuffer: 64 << 20,
     stdio: ['ignore', 'pipe', 'ignore'],
+    shell: win,
   });
 } catch (err) {
   raw = err.stdout;
@@ -47,9 +50,9 @@ const out = [
   'Excalidraw Workspace itself is MIT licensed (see /usr/share/doc/excalidraw-workspace/copyright).',
   'It bundles the following third-party software.',
   '',
-  'Electron and Chromium are shipped unmodified in /usr/lib/excalidraw-workspace/;',
-  'their licenses are in /usr/lib/excalidraw-workspace/LICENSE and',
-  '/usr/lib/excalidraw-workspace/LICENSES.chromium.html.',
+  'Electron and Chromium are shipped unmodified next to the app executable',
+  '(Linux: /usr/lib/excalidraw-workspace/); their licenses are in the LICENSE and',
+  'LICENSES.chromium.html files there.',
   '',
   rule(),
   '@excalidraw/excalidraw 0.18.1 — MIT',

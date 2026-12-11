@@ -10,6 +10,7 @@ import { buildMenu } from './app/menu';
 import { installQuitHandling } from './app/quit';
 import { registerIpc } from './ipc/router';
 import { installTestReport } from './app/test-report';
+import { handleSquirrelEvent } from './app/squirrel';
 
 const devServerUrl: string | undefined = MAIN_WINDOW_VITE_DEV_SERVER_URL || undefined;
 const devOrigin = devServerUrl ? new URL(devServerUrl).origin : undefined;
@@ -20,7 +21,9 @@ const dirs = resolveAppDirs();
 app.setPath('userData', dirs.config);
 app.setName('excalidraw-workspace');
 
-if (!app.requestSingleInstanceLock()) {
+if (handleSquirrelEvent()) {
+  // Windows installer lifecycle hook (shortcuts, file association); exiting.
+} else if (!app.requestSingleInstanceLock()) {
   // Another instance owns this profile; it receives our argv via 'second-instance'.
   app.exit(0);
 } else {

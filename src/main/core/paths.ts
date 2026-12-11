@@ -5,33 +5,46 @@ import { createHash } from 'node:crypto';
 export const APP_ID = 'excalidraw-workspace';
 
 export interface AppDirs {
-  /** ~/.config/excalidraw-workspace — Electron userData, prefs, session. */
+  /** Settings, session, recent files (Electron userData). Linux: ~/.config/…, Windows: %APPDATA%\… */
   config: string;
-  /** ~/.local/share/excalidraw-workspace — durable user data. */
+  /** Durable user data. Linux: ~/.local/share/…, Windows: %LOCALAPPDATA%\… */
   data: string;
   history: string;
   recovery: string;
   library: string;
 }
 
-/** Resolves XDG base directories (honours XDG_CONFIG_HOME / XDG_DATA_HOME). */
+/**
+ * Resolves the app's directories. Explicit XDG_CONFIG_HOME / XDG_DATA_HOME win on
+ * every platform (tests use them); otherwise Linux follows XDG and Windows uses
+ * %APPDATA% (roaming settings) and %LOCALAPPDATA% (backups and recovery stay on
+ * this machine).
+ */
 export function resolveAppDirs(
   env: NodeJS.ProcessEnv = process.env,
   home: string = os.homedir(),
+  platform: NodeJS.Platform = process.platform,
 ): AppDirs {
-  const xdg = (name: string, fallback: string): string => {
-    const v = env[name];
-    // The XDG spec says relative values must be ignored.
-    return v && path.isAbsolute(v) ? v : path.join(home, fallback);
-  };
-  const config = path.join(xdg('XDG_CONFIG_HOME', '.config'), APP_ID);
-  const data = path.join(xdg('XDG_DATA_HOME', '.local/share'), APP_ID);
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  // Relative values must be ignored (XDG spec; same rule for the Windows variables).
+  const abs = (v: string | undefined) => (v && p.isAbsolute(v) ? v : undefined);
+  let configBase = abs(env.XDG_CONFIG_HOME);
+  let dataBase = abs(env.XDG_DATA_HOME);
+  if (platform === 'win32') {
+    configBase ??= abs(env.APPDATA) ?? p.join(home, 'AppData', 'Roaming');
+    dataBase ??= abs(env.LOCALAPPDATA) ?? p.join(home, 'AppData', 'Local');
+  } else {
+    configBase ??= p.join(home, '.config');
+    dataBase ??= p.join(home, '.local', 'share');
+  }
+  const config = p.join(configBase, APP_ID);
+  const data = p.join(dataBase, APP_ID);
   return {
     config,
     data,
-    history: path.join(data, 'history'),
-    recovery: path.join(data, 'recovery'),
-    library: path.join(data, 'library'),
+    history: p.join(data, 'history'),
+    recovery: p.join(data, 'recovery'),
+    library: p.join(data, 'library'),
   };
 }
 

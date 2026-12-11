@@ -1,4 +1,4 @@
-// Smoke test for the INSTALLED package: launches /usr/bin/excalidraw-workspace
+// Smoke test for the INSTALLED app: launches $SMOKE_EXE (default /usr/bin/excalidraw-workspace)
 // with a fixture, attaches over CDP (works with the production fuses) and checks
 // the window, the tab, fonts, the page sandbox and that no network connection
 // is attempted (all Chromium traffic is routed to a local refusing proxy).
@@ -39,7 +39,7 @@ const proxyArgs = [
 ];
 
 const child = spawn(
-  '/usr/bin/excalidraw-workspace',
+  process.env.SMOKE_EXE || '/usr/bin/excalidraw-workspace',
   [`--remote-debugging-port=${port}`, ...proxyArgs, ...extra, fixture],
   {
     env,
@@ -86,21 +86,23 @@ const info = await page.evaluate(() => ({
 await page.screenshot({ path: shot });
 
 let wmClass = '';
-try {
-  const wid = execFileSync('xdotool', [
-    'search',
-    '--pid',
-    String(child.pid),
-    '--name',
-    'Excalidraw Workspace',
-  ])
-    .toString()
-    .trim()
-    .split('\n')[0];
-  wmClass = execFileSync('xprop', ['-id', wid, 'WM_CLASS']).toString().trim();
-} catch {
-  wmClass = '(xdotool/xprop unavailable)';
-}
+if (process.platform === 'win32') wmClass = '(n/a on Windows)';
+else
+  try {
+    const wid = execFileSync('xdotool', [
+      'search',
+      '--pid',
+      String(child.pid),
+      '--name',
+      'Excalidraw Workspace',
+    ])
+      .toString()
+      .trim()
+      .split('\n')[0];
+    wmClass = execFileSync('xprop', ['-id', wid, 'WM_CLASS']).toString().trim();
+  } catch {
+    wmClass = '(xdotool/xprop unavailable)';
+  }
 
 const expectedTab = path.basename(fixture);
 if (info.url !== 'app://excalidraw-workspace/index.html') fail(`unexpected url ${info.url}`);

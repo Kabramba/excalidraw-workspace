@@ -157,6 +157,35 @@ export async function xkey(
     win.focus();
     return win.getNativeWindowHandle().readUInt32LE(0);
   });
+  if (process.platform === 'win32') {
+    // SendKeys goes through SendInput, i.e. real keyboard input for the focused window.
+    const keys = toSendKeys(combo);
+    const ps = [
+      'Add-Type -AssemblyName System.Windows.Forms',
+      'Add-Type -Namespace W -Name U -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);\'',
+      `[W.U]::SetForegroundWindow([System.IntPtr]${id}) | Out-Null`,
+      'Start-Sleep -Milliseconds 150',
+      `[System.Windows.Forms.SendKeys]::SendWait('${keys}')`,
+    ].join('; ');
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
+    return;
+  }
   execFileSync('xdotool', ['windowfocus', '--sync', String(id)]);
   execFileSync('xdotool', ['key', '--clearmodifiers', combo]);
+}
+
+/** xdotool-style "ctrl+shift+Tab" -> SendKeys "^+{TAB}". */
+export function toSendKeys(combo: string): string {
+  const parts = combo.split('+');
+  const key = parts.pop()!;
+  const mods = parts
+    .map((m) => ({ ctrl: '^', shift: '+', alt: '%' })[m.toLowerCase()] ?? '')
+    .join('');
+  const named: Record<string, string> = {
+    tab: '{TAB}',
+    prior: '{PGUP}',
+    next: '{PGDN}',
+    escape: '{ESC}',
+  };
+  return mods + (named[key.toLowerCase()] ?? key.toLowerCase());
 }

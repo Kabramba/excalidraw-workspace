@@ -36,7 +36,8 @@ function excalidrawOffline(opts: { strict: boolean } = { strict: true }): Plugin
   return {
     name: 'excalidraw-offline',
     enforce: 'pre',
-    transform(code, id) {
+    transform(code, rawId) {
+      const id = rawId.replace(/\\/g, '/'); // Windows module ids may use backslashes
       if (!id.includes('@excalidraw/excalidraw/dist/') || !code.includes('ASSETS_FALLBACK_URL'))
         return null;
       const out = code
@@ -67,7 +68,10 @@ export default defineConfig({
           groups: [
             {
               name: 'excalidraw-subset',
-              test: (id: string) => workerDeps.some((f) => id.endsWith(`/dist/prod/${f}`)),
+              test: (id: string) => {
+                const posix = id.replace(/\\/g, '/'); // Windows module ids may use backslashes
+                return workerDeps.some((f) => posix.endsWith(`/dist/prod/${f}`));
+              },
             },
           ],
         },

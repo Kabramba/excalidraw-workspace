@@ -46,9 +46,12 @@ describe('DocumentService.openPath', () => {
     const { service, file, docs } = await setup();
     const a = opened(await service.openPath(file));
     expect(a.content).toBe(scene(5));
-    await fs.symlink(file, path.join(docs, 'link.excalidraw'));
-    const b = await service.openPath(path.join(docs, 'link.excalidraw'));
-    expect(b).toMatchObject({ status: 'already-open', docId: a.docId });
+    expect(await service.openPath(file)).toMatchObject({ status: 'already-open', docId: a.docId });
+    if (process.platform !== 'win32') {
+      await fs.symlink(file, path.join(docs, 'link.excalidraw'));
+      const b = await service.openPath(path.join(docs, 'link.excalidraw'));
+      expect(b).toMatchObject({ status: 'already-open', docId: a.docId });
+    }
   });
 
   it('reports a load error for corrupt JSON and never writes it', async () => {
@@ -66,7 +69,9 @@ describe('DocumentService.openPath', () => {
 
   it('rejects paths that fail the policy', async () => {
     const { service } = await setup();
-    expect(await service.openPath('/etc/passwd')).toMatchObject({ status: 'rejected' });
+    expect(await service.openPath(path.resolve('/etc/passwd'))).toMatchObject({
+      status: 'rejected',
+    });
     expect(await service.openPath('relative.excalidraw')).toMatchObject({ status: 'rejected' });
   });
 });
@@ -102,10 +107,10 @@ describe('DocumentService.save', () => {
 
   it('preserves file mode and unknown top-level fields', async () => {
     const { service, file } = await setup(scene(5, { customData: { pinned: 1 } }));
-    await fs.chmod(file, 0o640);
+    if (process.platform !== 'win32') await fs.chmod(file, 0o640);
     const { docId } = opened(await service.openPath(file));
     await service.save(req(docId, scene(6)));
-    expect((await fs.stat(file)).mode & 0o777).toBe(0o640);
+    if (process.platform !== 'win32') expect((await fs.stat(file)).mode & 0o777).toBe(0o640);
     expect(JSON.parse(await fs.readFile(file, 'utf8')).customData).toEqual({ pinned: 1 });
   });
 
@@ -168,20 +173,23 @@ describe('DocumentService.save', () => {
     expect(await service.save(req(u.docId, scene(1)))).toMatchObject({ reason: 'untitled' });
   });
 
-  it('maps write errors without touching the file', async () => {
-    if (process.getuid?.() === 0) return;
-    const { service, file, docs } = await setup(scene(5));
-    const { docId } = opened(await service.openPath(file));
-    await service.save(req(docId, scene(6)));
-    await fs.chmod(docs, 0o555);
-    try {
-      const r = await service.save(req(docId, scene(7)));
-      expect(r).toMatchObject({ status: 'error', code: 'EACCES', retryable: true });
-      expect(await fs.readFile(file, 'utf8')).toBe(scene(6));
-    } finally {
-      await fs.chmod(docs, 0o755);
-    }
-  });
+  it.skipIf(process.platform === 'win32')(
+    'maps write errors without touching the file',
+    async () => {
+      if (process.getuid?.() === 0) return;
+      const { service, file, docs } = await setup(scene(5));
+      const { docId } = opened(await service.openPath(file));
+      await service.save(req(docId, scene(6)));
+      await fs.chmod(docs, 0o555);
+      try {
+        const r = await service.save(req(docId, scene(7)));
+        expect(r).toMatchObject({ status: 'error', code: 'EACCES', retryable: true });
+        expect(await fs.readFile(file, 'utf8')).toBe(scene(6));
+      } finally {
+        await fs.chmod(docs, 0o755);
+      }
+    },
+  );
 
   it('serializes concurrent saves for the same document', async () => {
     const { service, file } = await setup(scene(5));

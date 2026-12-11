@@ -100,6 +100,9 @@ test('quit flushes everything without a dialog and the session is restored', asy
 });
 
 test('SIGTERM flushes pending edits', async () => {
+  // Windows has no catchable SIGTERM (kill() is TerminateProcess); its log-off and
+  // shutdown path (query-session-end) cannot be triggered from a test.
+  test.skip(process.platform === 'win32', 'POSIX signals only');
   const profile = makeProfile();
   const a = fixture(profile, 'basic.excalidraw');
   const L = await launchApp({ profile, args: [a] });

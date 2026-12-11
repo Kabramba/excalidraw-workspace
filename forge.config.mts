@@ -2,6 +2,8 @@ import type { ForgeConfig } from '@electron-forge/shared-types';
 import { VitePlugin } from '@electron-forge/plugin-vite';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
+import { MakerSquirrel } from '@electron-forge/maker-squirrel';
+import { MakerZIP } from '@electron-forge/maker-zip';
 import { MakerDebPlus } from './packaging/maker-deb-plus';
 
 const NAME = 'excalidraw-workspace';
@@ -14,9 +16,35 @@ const config: ForgeConfig = {
     executableName: NAME,
     // Available at process.resourcesPath at runtime (window icon, Help > Licenses).
     extraResource: ['THIRD_PARTY_NOTICES', 'packaging/icons/png/256.png'],
+    // Windows: packager adds the extension (.ico) and embeds it in the .exe.
+    icon: 'packaging/icons/excalidraw-workspace',
+    win32metadata: {
+      CompanyName: 'Kabir Raval',
+      ProductName: 'Excalidraw Workspace',
+      FileDescription: 'Excalidraw Workspace',
+      InternalName: NAME,
+      OriginalFilename: `${NAME}.exe`,
+    },
   },
   rebuildConfig: {},
   makers: [
+    // Windows installer: per-user install to %LOCALAPPDATA%\excalidraw_workspace,
+    // no admin rights; shortcuts and the .excalidraw association are set up by
+    // the app itself on Squirrel's install/update/uninstall events
+    // (src/main/app/squirrel.ts).
+    new MakerSquirrel({
+      name: 'excalidraw_workspace', // no dashes: Squirrel parses "<id>-<version>-full.nupkg"
+      title: 'Excalidraw Workspace',
+      authors: 'Kabir Raval',
+      description: 'Tabbed desktop editor for .excalidraw files with real autosave',
+      exe: `${NAME}.exe`,
+      setupExe: 'ExcalidrawWorkspaceSetup.exe',
+      setupIcon: 'packaging/icons/excalidraw-workspace.ico',
+      nuspecTemplate: 'packaging/windows/squirrel.nuspectemplate',
+      noMsi: true,
+    }),
+    // Portable build: unzip anywhere and run excalidraw-workspace.exe.
+    new MakerZIP({}, ['win32']),
     new MakerDebPlus({
       options: {
         name: NAME,

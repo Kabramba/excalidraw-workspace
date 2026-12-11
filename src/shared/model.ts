@@ -71,7 +71,14 @@ export interface SaveRequest {
   };
 }
 
-export type SaveErrorCode = 'EACCES' | 'EROFS' | 'ENOSPC' | 'EIO' | 'ENOENT_DIR' | 'UNKNOWN';
+export type SaveErrorCode =
+  | 'EACCES'
+  | 'EBUSY'
+  | 'EROFS'
+  | 'ENOSPC'
+  | 'EIO'
+  | 'ENOENT_DIR'
+  | 'UNKNOWN';
 
 export type SaveResult =
   | { status: 'saved'; revision: DiskRevision; sceneKey: string; wrote: boolean }

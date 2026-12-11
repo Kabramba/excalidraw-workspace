@@ -17,6 +17,16 @@ describe('IPC request schemas', () => {
     expect(requestSchemas['docs:openPaths'].safeParse({ paths: ['/a/b.excalidraw'] }).success).toBe(
       true,
     );
+    for (const p of [
+      'C:\\Users\\k\\a.excalidraw',
+      'D:/x.excalidraw',
+      '\\\\server\\share\\a.excalidraw',
+    ]) {
+      expect(requestSchemas['docs:openPaths'].safeParse({ paths: [p] }).success, p).toBe(true);
+    }
+    for (const p of ['C:a.excalidraw', '\\\\?\\C:\\x.excalidraw', 'a\\b.excalidraw']) {
+      expect(requestSchemas['docs:openPaths'].safeParse({ paths: [p] }).success, p).toBe(false);
+    }
   });
 
   it('rejects unknown keys, bad ids, relative paths and oversized lists', () => {

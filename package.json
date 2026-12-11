@@ -24,9 +24,10 @@
     "test:watch": "vitest",
     "test:e2e": "npm run build && npm run e2e",
     "check": "npm run lint && npm run typecheck && npm test",
-    "e2e": "xvfb-run -a --server-args='-screen 0 1600x1000x24' playwright test",
+    "e2e": "node scripts/run-e2e.mjs",
     "notices": "node scripts/gen-third-party-notices.mjs",
-    "verify:deb": "bash scripts/verify-deb.sh"
+    "verify:deb": "bash scripts/verify-deb.sh",
+    "verify:windows": "node scripts/verify-windows.mjs"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
@@ -39,6 +40,8 @@
     "@electron-forge/cli": "8.0.1",
     "@electron-forge/maker-base": "8.0.1",
     "@electron-forge/maker-deb": "8.0.1",
+    "@electron-forge/maker-squirrel": "8.0.1",
+    "@electron-forge/maker-zip": "8.0.1",
     "@electron-forge/plugin-fuses": "8.0.1",
     "@electron-forge/plugin-vite": "8.0.1",
     "@electron-forge/shared-types": "8.0.1",

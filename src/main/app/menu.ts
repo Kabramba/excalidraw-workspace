@@ -5,6 +5,7 @@ import type { MenuCommand } from '../../shared/ipc';
 import type { ThemePref } from '../../shared/model';
 import type { AppController } from './controller';
 
+const WIN = process.platform === 'win32';
 const ISSUES_URL = 'https://github.com/Kabramba/excalidraw-workspace/issues';
 
 /** Locations where THIRD_PARTY_NOTICES may live (packaged resources, deb doc dir, repo). */
@@ -76,10 +77,13 @@ export function buildMenu(c: AppController): void {
           click: replayKey('E', ['control', 'shift']),
         },
         { type: 'separator' },
-        { label: 'Show in File Manager', click: cmd('reveal') },
+        { label: WIN ? 'Show in Explorer' : 'Show in File Manager', click: cmd('reveal') },
         { type: 'separator' },
         { label: 'Close Tab', ...shown('CmdOrCtrl+W'), click: cmd('close') },
-        { role: 'quit', label: 'Quit', accelerator: 'CmdOrCtrl+Q' },
+        // Windows convention: "Exit", closed with Alt+F4 rather than Ctrl+Q.
+        WIN
+          ? { role: 'quit', label: 'Exit' }
+          : { role: 'quit', label: 'Quit', accelerator: 'CmdOrCtrl+Q' },
       ],
     },
     {

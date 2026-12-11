@@ -7,11 +7,14 @@ import { DOC_ID_RE, MAX_CONTENT_BYTES, SNAPSHOT_ID_RE } from './model';
 export const docIdSchema = z.string().regex(DOC_ID_RE);
 export const snapshotIdSchema = z.string().regex(SNAPSHOT_ID_RE);
 export const contentSchema = z.string().max(MAX_CONTENT_BYTES);
+/** POSIX absolute, Windows drive-absolute (C:\ or C:/) or UNC (\\server\share). */
+const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\/?.])/;
+
 export const absPathSchema = z
   .string()
   .min(1)
   .max(4096)
-  .refine((p) => p.startsWith('/') && !p.includes('\0'), 'absolute path required');
+  .refine((p) => ABSOLUTE_PATH.test(p) && !p.includes('\0'), 'absolute path required');
 
 const finite = z.number().finite();
 

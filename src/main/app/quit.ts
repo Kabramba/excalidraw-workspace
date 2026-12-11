@@ -53,6 +53,11 @@ export function installQuitHandling(controller: AppController): {
         event.preventDefault();
         app.quit();
       });
+      // Windows log-off / shutdown / restart: no signals arrive, only these.
+      // Start flushing at the query (without vetoing it) so the saves are done
+      // before Windows tears the session down a few seconds later.
+      win.on('query-session-end', () => void flushAndQuit(2000));
+      win.on('session-end', () => void flushAndQuit(1000));
     },
   };
 }
