@@ -1010,3 +1010,52 @@ These came up during M1–M9. The design above is otherwise implemented as writt
 - `scripts/verify-deb.sh`: dpkg-deb -I / -c checks, depends check, lintian, apt install, desktop-file-validate, xdg-mime type and default handler, and a smoke test of the installed binary as a non-root user with both the namespace sandbox and the forced setuid sandbox (zero network attempts), a negative control (non-setuid helper refused), then remove and purge.
 
 All of these pass in the cloud VM. The real AppArmor and Wayland behaviour still needs a check on a real desktop (§14.4).
+
+---
+
+## 18. Windows version
+
+Added after M9 on request. Same app and features; the differences are below.
+
+**Packaging decisions**
+
+- **Installer: Squirrel.Windows** (Forge `maker-squirrel`), plus a **portable ZIP** (`maker-zip`).
+  - Squirrel installs per user into `%LOCALAPPDATA%\excalidraw_workspace` with no admin prompt, which matches personal use. It needs no external toolchain on Windows (WiX/MSI would).
+  - Squirrel itself does not register file types, so the app does it in its Squirrel lifecycle hooks (`src/main/app/squirrel.ts`, commands built by the pure `src/main/core/win-integration.ts`): Start Menu and Desktop shortcuts, a per-user (HKCU) ProgID `ExcalidrawWorkspace.Drawing` for `.excalidraw` that opens through the version-independent stub `excalidraw-workspace.exe` (so it survives updates), "Open with" registration, and the Programs-and-Features icon. Uninstall removes only our keys.
+  - Windows does not let an app force itself as the default handler; with no other handler registered (the common case) ours is used, otherwise the user picks it once under "Open with".
+  - Package id `excalidraw_workspace` (Squirrel mis-parses dashes in `<id>-<version>-full.nupkg`).
+  - Own nuspec template (`packaging/windows/squirrel.nuspectemplate`): no `<iconUrl>`, which Squirrel would otherwise download from GitHub during installation, and it ships `LICENSES.chromium.html`, which the default template omits.
+- **Not code-signed**, so SmartScreen warns on first run. Signing needs a certificate (future milestone).
+- **Building:** each platform builds its own packages. The Windows build, the e2e suite and an install/uninstall check run in GitHub Actions on `windows-2022` (`.github/workflows/windows.yml`).
+
+**Code changes for Windows**
+
+| Area | Linux | Windows |
+|---|---|---|
+| Settings / session / recent | `~/.config/excalidraw-workspace` | `%APPDATA%\excalidraw-workspace` (roams) |
+| Backups / recovery / library | `~/.local/share/excalidraw-workspace` | `%LOCALAPPDATA%\excalidraw-workspace` (stays on the machine) |
+| Accepted paths | absolute, already normalized; `/proc`, `/sys`, `/dev` refused | drive (`C:\`) and UNC (`\\server\share`) paths, normalized; `\\.\` and `\\?\` device paths and NTFS alternate data streams (`file:stream`) refused |
+| Atomic save | temp + fsync + rename + directory fsync; mode preserved | temp + fsync + rename, retried for ~3 s on `EPERM`/`EACCES`/`EBUSY` from transient locks (antivirus, OneDrive, indexer); read-only files refused up front; no directory fsync (not possible) |
+| Shutdown / log-off | `SIGTERM`/`SIGINT`/`SIGHUP` flush | `query-session-end` / `session-end` flush (no SIGTERM on Windows) |
+| Menu | Quit (Ctrl+Q), Show in File Manager | Exit (Alt+F4), Show in Explorer |
+| Taskbar | WM_CLASS / desktopName | AppUserModelID `com.squirrel.excalidraw_workspace.excalidraw-workspace` |
+
+Everything else (sandbox, CSP, offline enforcement, IPC validation, save pipeline, backups, recovery, session restore) is shared code.
+
+**Testing on Windows**
+
+- The Windows rules are written as pure functions taking a `platform` or `path.win32` parameter, so they are unit-tested on Linux as well (169 unit tests on either OS).
+- CI runs on Windows: lint, typecheck and unit tests; the full Playwright e2e suite (the SIGTERM test is POSIX-only; shortcuts use real input via SendKeys); then `scripts/verify-windows.mjs`:
+  - artifact checks: package contents, no `iconUrl`, exe version info;
+  - silent install;
+  - shortcuts and registry checks;
+  - a real double-click via the shell association (`start "" file.excalidraw`);
+  - a CDP smoke test of the installed app with all traffic through a refusing proxy (zero network attempts);
+  - uninstall and cleanup checks.
+- Results are reported as check-run annotations (`scripts/ci-step.mjs`), and the installer is uploaded as a workflow artifact.
+
+**Windows-specific risks**
+
+- **W1.** The unsigned installer triggers SmartScreen warnings, and some corporate policies block unsigned apps.
+- **W2.** Files on network shares and in OneDrive "Files On-Demand" folders: renames can be slower or refused for longer than the retry budget. The save then reports "in use by another program", keeps the changes in recovery, and retries with backoff.
+- **W3.** Windows Defender may scan each saved file. The retry loop covers transient locks, but very large drawings may save more slowly.

@@ -4,10 +4,10 @@ name: Windows
 # unit tests, the full Playwright e2e suite, the Squirrel installer and the
 # portable ZIP, then a silent install with registry/shortcut/association
 # checks, a smoke test of the installed app and an uninstall.
+# Push only: a PR from a branch in this repo already gets the push run's checks.
 on:
   push:
     branches: ['claude/**', main]
-  pull_request:
   workflow_dispatch:
 
 permissions:

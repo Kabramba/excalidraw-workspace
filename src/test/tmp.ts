@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach } from 'vitest';
@@ -11,7 +11,9 @@ export function useTmpDir(): () => string {
     dirs = [];
   });
   return () => {
-    const d = mkdtempSync(path.join(os.tmpdir(), 'exw-unit-'));
+    // realpath: Windows temp dirs can be 8.3 short names (RUNNER~1) while the app
+    // works with real long paths (backup keys, rename detection).
+    const d = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'exw-unit-')));
     dirs.push(d);
     return d;
   };

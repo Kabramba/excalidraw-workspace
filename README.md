@@ -1,6 +1,7 @@
 # Excalidraw Workspace
 
-A desktop app for `.excalidraw` files on Linux (Ubuntu 24.04, `.deb`). It uses the stock
+A desktop app for `.excalidraw` files on Linux (Ubuntu 24.04, `.deb`) and Windows 10/11
+(installer or portable ZIP). It uses the stock
 Excalidraw editor (the MIT-licensed `@excalidraw/excalidraw` React component) and adds a
 document model around it:
 
@@ -25,6 +26,8 @@ document model around it:
 
 ## Install
 
+### Linux
+
 ```bash
 sudo apt install ./excalidraw-workspace_0.1.0-1_amd64.deb
 ```
@@ -37,9 +40,29 @@ default handler.
 To uninstall: `sudo apt remove excalidraw-workspace` (or `purge`). Your drawings, settings
 and backups in your home directory are kept.
 
+### Windows
+
+1. Get `ExcalidrawWorkspaceSetup.exe`: on GitHub, open **Actions → Windows**, pick the latest
+   green run, and download the **excalidraw-workspace-windows-x64** artifact (a zip containing
+   the installer and the portable build). Or build it yourself (below).
+2. Run `ExcalidrawWorkspaceSetup.exe`. The build is not code-signed, so Windows SmartScreen
+   shows "Windows protected your PC": click **More info → Run anyway**.
+3. It installs for your user only (no admin prompt) into
+   `%LOCALAPPDATA%\excalidraw_workspace`, adds Start Menu and Desktop shortcuts, starts the app,
+   and registers `.excalidraw` files so double-clicking one opens it. If another program
+   already claims `.excalidraw`, pick **Excalidraw Workspace** under *Open with → Choose
+   another app → Always*.
+
+To uninstall: **Settings → Apps → Installed apps → Excalidraw Workspace → Uninstall**. Your
+drawings, settings and backups are kept.
+
+The **portable ZIP** (`excalidraw-workspace-win32-x64-0.1.0.zip`) needs no installation: unzip
+it anywhere and run `excalidraw-workspace.exe`. It does not register the file type.
+
 ## Build from source
 
-You need Node.js ≥ 22.22, npm, `dpkg` (for `dpkg-deb`), and `git`.
+You need Node.js ≥ 22.22, npm and `git`; on Linux also `dpkg` (for `dpkg-deb`). Build each
+platform on that platform: Linux builds the `.deb`, Windows builds the installer and ZIP.
 
 ```bash
 git clone https://github.com/Kabramba/excalidraw-workspace.git
@@ -57,7 +80,11 @@ npm ci
 npm run make
 ```
 
-The package lands in `out/make/deb/x64/excalidraw-workspace_0.1.0-1_amd64.deb`.
+The output lands in:
+
+- Linux: `out/make/deb/x64/excalidraw-workspace_0.1.0-1_amd64.deb`
+- Windows: `out/make/squirrel.windows/x64/ExcalidrawWorkspaceSetup.exe` and
+  `out/make/zip/win32/x64/excalidraw-workspace-win32-x64-0.1.0.zip`
 
 For development, `npm start` runs the app with the Vite dev server and hot reload.
 
@@ -103,12 +130,12 @@ Other things to know:
 
 ## Where things are stored
 
-| What | Where |
-|---|---|
-| Backups | `~/.local/share/excalidraw-workspace/history/<hash>/` (gzip, one folder per file; `meta.json` names the file) |
-| Unsaved / untitled drawings | `~/.local/share/excalidraw-workspace/recovery/` |
-| Shape library | `~/.local/share/excalidraw-workspace/library/library.excalidrawlib` |
-| Session, preferences, recent files | `~/.config/excalidraw-workspace/{session,preferences,recent}.json` |
+| What | Linux | Windows |
+|---|---|---|
+| Backups (gzip, one folder per file; `meta.json` names the file) | `~/.local/share/excalidraw-workspace/history/<hash>/` | `%LOCALAPPDATA%\excalidraw-workspace\history\<hash>\` |
+| Unsaved / untitled drawings | `~/.local/share/excalidraw-workspace/recovery/` | `%LOCALAPPDATA%\excalidraw-workspace\recovery\` |
+| Shape library | `~/.local/share/excalidraw-workspace/library/library.excalidrawlib` | `%LOCALAPPDATA%\excalidraw-workspace\library\library.excalidrawlib` |
+| Session, preferences, recent files | `~/.config/excalidraw-workspace/{session,preferences,recent}.json` | `%APPDATA%\excalidraw-workspace\{session,preferences,recent}.json` |
 
 How long backups are kept:
 

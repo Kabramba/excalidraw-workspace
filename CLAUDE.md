@@ -1,8 +1,8 @@
 # Excalidraw Workspace — notes for Claude sessions
 
 This is an Electron desktop app: a tabbed editor for `.excalidraw` files with atomic
-autosave, rolling backups, crash recovery and session restore. It targets Linux only
-(Ubuntu 24.04) and ships as a `.deb`.
+autosave, rolling backups, crash recovery and session restore. It targets Linux
+(Ubuntu 24.04, ships as a `.deb`) and Windows 10/11 (Squirrel installer + portable ZIP).
 
 - The design is in `docs/PLAN.md`. Read §2 (Decisions) and §17 (Implementation notes)
   before changing behaviour.
@@ -21,6 +21,9 @@ npm run e2e               # Playwright e2e against .vite/ under xvfb-run (needs 
 npm run test:e2e          # build + e2e
 npm run make              # .deb -> out/make/deb/x64/excalidraw-workspace_0.1.0-1_amd64.deb
 sudo bash scripts/verify-deb.sh   # inspect, lintian, install, smoke test (non-root, both sandbox modes), purge
+npm run make              # on Windows: out/make/squirrel.windows/x64/ExcalidrawWorkspaceSetup.exe + out/make/zip/win32/x64/*.zip
+npm run verify:windows    # Windows only: silent install, registry/shortcut/association checks, smoke test, uninstall
+node scripts/gen-ico.mjs  # rebuild packaging/icons/excalidraw-workspace.ico from the PNGs
 npm run notices           # regenerate THIRD_PARTY_NOTICES (also run by package/make)
 node scripts/gen-fixtures.mjs     # regenerate tests/fixtures
 CHROMIUM=/opt/pw-browsers/chromium node scripts/gen-icons.mjs  # re-render icon PNGs
@@ -81,6 +84,21 @@ CHROMIUM=/opt/pw-browsers/chromium node scripts/gen-icons.mjs  # re-render icon 
 - **Packaging.**
   - Electron's release zip has 0666/0777 file modes; `MakerDebPlus.normalizePermissions`
     fixes them. Keep `chrome-sandbox` at 4755.
+- **Windows.**
+  - This cloud VM is Linux: Windows is built and tested only by
+    `.github/workflows/windows.yml` (unit, e2e, installer verification). Results come back as
+    check-run annotations written by `scripts/ci-step.mjs`; read them with
+    `gh api repos/Kabramba/excalidraw-workspace/check-runs/<id>/annotations` (the Actions log
+    API is not reachable from here).
+  - Platform rules live in pure modules with a `platform` / `path.win32` parameter
+    (`paths.ts`, `argv.ts`, `path-policy.ts`, `atomic-write.ts`, `win-integration.ts`), so the
+    Windows branches are unit-tested on Linux too. Keep new platform logic testable that way.
+  - Squirrel package id is `excalidraw_workspace` (no dashes). Install/update/uninstall hooks
+    in `src/main/app/squirrel.ts` create shortcuts and the per-user `.excalidraw`
+    association; the nuspec template in `packaging/windows/` has no `iconUrl` (it would make
+    the installer download an icon).
+  - Test profiles must be realpath'd (Windows temp dirs can be 8.3 short names), and the e2e
+    `xkey()` helper uses SendKeys on Windows.
 - **Style.**
   - Formatting is oxfmt (single quotes, width 100); linting is oxlint.
   - Pure logic goes in `core/` or `state/`, with tests next to it.
