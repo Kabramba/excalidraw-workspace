@@ -31,7 +31,7 @@ export const SUBSET_WORKER_CSP = [
 ].join('; ');
 
 export function cspForAsset(file: string): string {
-  return /(^|\/)subset-worker\.chunk[^/]*\.js$/.test(file) ? SUBSET_WORKER_CSP : PROD_CSP;
+  return /(^|[\\/])subset-worker\.chunk[^\\/]*\.js$/.test(file) ? SUBSET_WORKER_CSP : PROD_CSP;
 }
 
 /** Dev-only: Vite HMR needs inline/eval scripts and a websocket. */

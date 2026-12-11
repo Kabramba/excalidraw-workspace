@@ -75,6 +75,7 @@ describe('cspForAsset', () => {
   it('relaxes eval only for the font subsetting worker', async () => {
     const { cspForAsset, PROD_CSP, SUBSET_WORKER_CSP } = await import('./url-policy');
     expect(cspForAsset('/r/assets/subset-worker.chunk-AbC123.js')).toBe(SUBSET_WORKER_CSP);
+    expect(cspForAsset('D:\\a\\r\\assets\\subset-worker.chunk-AbC123.js')).toBe(SUBSET_WORKER_CSP);
     expect(cspForAsset('/r/index.html')).toBe(PROD_CSP);
     expect(cspForAsset('/r/assets/index-x.js')).toBe(PROD_CSP);
     expect(cspForAsset('/r/assets/subset-worker.chunk-x.js.map')).toBe(PROD_CSP);

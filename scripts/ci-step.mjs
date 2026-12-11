@@ -34,11 +34,30 @@ child.on('close', (code) => {
       'passed';
     console.log(`::notice title=${title}::${esc(summary.trim())}`);
   } else {
+    // GitHub truncates each annotation at about 4 KB, so report every failing
+    // test (Playwright "  1) …" / Vitest "FAIL …" blocks) separately, then the tail.
+    const LIMIT = 3800;
+    const blocks = [];
+    let cur = null;
+    for (const l of text) {
+      if (/^\s{0,4}\d+\) |^\s*FAIL\s/.test(l)) {
+        if (cur) blocks.push(cur);
+        cur = [l];
+      } else if (cur) cur.push(l);
+    }
+    if (cur) blocks.push(cur);
+    for (const b of blocks.slice(0, 8)) {
+      const body = b
+        .filter((l) => l.trim())
+        .join('\n')
+        .slice(0, LIMIT);
+      console.log(`::error title=${title}: ${esc(b[0].trim().slice(0, 120))}::${esc(body)}`);
+    }
     const tail = text
       .filter((l) => l.trim())
-      .slice(-150)
+      .slice(-60)
       .join('\n')
-      .slice(-30_000);
+      .slice(-LIMIT);
     console.log(`::error title=${title} (exit ${code})::${esc(tail)}`);
   }
   process.exit(code ?? 1);

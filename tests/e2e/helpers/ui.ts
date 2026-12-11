@@ -158,34 +158,36 @@ export async function xkey(
     return win.getNativeWindowHandle().readUInt32LE(0);
   });
   if (process.platform === 'win32') {
-    // SendKeys goes through SendInput, i.e. real keyboard input for the focused window.
-    const keys = toSendKeys(combo);
-    const ps = [
-      'Add-Type -AssemblyName System.Windows.Forms',
-      'Add-Type -Namespace W -Name U -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);\'',
-      `[W.U]::SetForegroundWindow([System.IntPtr]${id}) | Out-Null`,
-      'Start-Sleep -Milliseconds 150',
-      `[System.Windows.Forms.SendKeys]::SendWait('${keys}')`,
-    ].join('; ');
-    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
+    // Windows CI desktops refuse focus changes from background processes, so
+    // inject the key through Chromium's input pipeline instead; it passes
+    // through before-input-event exactly like a physical key press.
+    const { keyCode, modifiers } = toInputEvent(combo);
+    await app.evaluate(
+      ({ BrowserWindow }, ev) => {
+        const wc = BrowserWindow.getAllWindows()[0]!.webContents;
+        wc.sendInputEvent({
+          type: 'keyDown',
+          keyCode: ev.keyCode,
+          modifiers: ev.modifiers as never,
+        });
+        wc.sendInputEvent({ type: 'keyUp', keyCode: ev.keyCode, modifiers: ev.modifiers as never });
+      },
+      { keyCode, modifiers },
+    );
     return;
   }
   execFileSync('xdotool', ['windowfocus', '--sync', String(id)]);
   execFileSync('xdotool', ['key', '--clearmodifiers', combo]);
 }
 
-/** xdotool-style "ctrl+shift+Tab" -> SendKeys "^+{TAB}". */
-export function toSendKeys(combo: string): string {
+/** xdotool-style "ctrl+shift+Tab" -> Electron input event { keyCode: 'Tab', modifiers }. */
+export function toInputEvent(combo: string): { keyCode: string; modifiers: string[] } {
   const parts = combo.split('+');
   const key = parts.pop()!;
-  const mods = parts
-    .map((m) => ({ ctrl: '^', shift: '+', alt: '%' })[m.toLowerCase()] ?? '')
-    .join('');
-  const named: Record<string, string> = {
-    tab: '{TAB}',
-    prior: '{PGUP}',
-    next: '{PGDN}',
-    escape: '{ESC}',
-  };
-  return mods + (named[key.toLowerCase()] ?? key.toLowerCase());
+  const modifiers = parts.map(
+    (m) => ({ ctrl: 'control', shift: 'shift', alt: 'alt' })[m.toLowerCase()] ?? m,
+  );
+  const named: Record<string, string> = { prior: 'PageUp', next: 'PageDown', escape: 'Escape' };
+  const keyCode = named[key.toLowerCase()] ?? (key.length === 1 ? key.toUpperCase() : key);
+  return { keyCode, modifiers };
 }

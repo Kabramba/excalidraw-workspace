@@ -44,12 +44,15 @@ jobs:
         run: node scripts/ci-step.mjs "Unit tests" npm run check
 
       - name: Build the installer and portable ZIP
+        id: build
         run: node scripts/ci-step.mjs "Build" npm run make
 
       - name: End-to-end tests
+        if: always() && steps.build.outcome == 'success'
         run: node scripts/ci-step.mjs "E2E tests" npm run e2e
 
       - name: Install, verify and uninstall
+        if: always() && steps.build.outcome == 'success'
         run: node scripts/ci-step.mjs "Installer verification" npm run verify:windows
 
       - name: Upload installer
