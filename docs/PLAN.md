@@ -1059,3 +1059,10 @@ Everything else (sandbox, CSP, offline enforcement, IPC validation, save pipelin
 - **W1.** The unsigned installer triggers SmartScreen warnings, and some corporate policies block unsigned apps.
 - **W2.** Files on network shares and in OneDrive "Files On-Demand" folders: renames can be slower or refused for longer than the retry budget. The save then reports "in use by another program", keeps the changes in recovery, and retries with backoff.
 - **W3.** Windows Defender may scan each saved file. The retry loop covers transient locks, but very large drawings may save more slowly.
+
+**Found and fixed by the Windows runs**
+
+- The subset-worker CSP regex matched only `/`, so on Windows the worker was refused `eval` and exported SVGs embedded whole fonts. It now matches `\` too.
+- After Save As, a tab could stay "dirty": `markSavedAs` compared a fresh scene key against a stale throttled key. The machine is now synced first, and the exact saved key is marked.
+- Temp folders can be 8.3 short paths (`RUNNER~1`) while the app works with real long paths. Test helpers realpath them.
+- Killing only the main process leaves Chromium children briefly holding the single-instance lock, so an immediate relaunch hands over to the dying instance. The crash test kills the whole process tree. In real use the children exit within moments.
