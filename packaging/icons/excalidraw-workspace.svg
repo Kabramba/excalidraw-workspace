@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Excalidraw Workspace icon: an original design (stacked tabbed sheets with a
+       sketched box-arrow-circle diagram). Not derived from the Excalidraw logo. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e7490"/>
+      <stop offset="1" stop-color="#134e4a"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+  <!-- back sheet with its tab -->
+  <g transform="rotate(6 128 136)">
+    <path d="M58 70 h46 l10 -14 h46 l10 14 h28 a8 8 0 0 1 8 8 v118 a8 8 0 0 1 -8 8 h-140 a8 8 0 0 1 -8 -8 v-118 a8 8 0 0 1 8 -8z" fill="#99f6e4" opacity="0.55"/>
+  </g>
+  <!-- front sheet with its tab -->
+  <g transform="rotate(-4 128 140)">
+    <path d="M50 78 h20 l10 -16 h46 l10 16 h70 a8 8 0 0 1 8 8 v116 a8 8 0 0 1 -8 8 h-156 a8 8 0 0 1 -8 -8 v-116 a8 8 0 0 1 8 -8z" fill="#fffdf7"/>
+    <!-- sketched diagram: box -> arrow -> circle -->
+    <g fill="none" stroke="#1e293b" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M66 112 c14 -1 30 1 44 -1 c1 12 -1 26 1 40 c-15 1 -29 -1 -45 1 c1 -13 -1 -27 0 -40z"/>
+      <path d="M114 131 c12 1 24 -1 38 0"/>
+      <path d="M143 121 l11 10 l-11 10"/>
+      <path d="M186 106 c13 1 23 12 22 26 c-1 14 -11 23 -24 23 c-13 -1 -22 -11 -22 -25 c1 -13 11 -24 24 -24z"/>
+    </g>
+    <!-- a pen-stroke underline in the accent colour -->
+    <path d="M70 178 c26 -7 58 6 86 -1 c14 -3 26 -2 36 1" fill="none" stroke="#f59e0b" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

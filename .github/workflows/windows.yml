@@ -1,0 +1,78 @@
+name: Windows
+
+# Builds, tests and installs the Windows version on a real Windows machine:
+# unit tests, the full Playwright e2e suite, the Squirrel installer and the
+# portable ZIP, then a silent install with registry/shortcut/association
+# checks, a smoke test of the installed app and an uninstall.
+# Push only: a PR from a branch in this repo already gets the push run's checks.
+on:
+  push:
+    branches: ['claude/**', main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows build, tests and installer
+    runs-on: windows-2022
+    timeout-minutes: 75
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Screen resolution 1920x1080
+        shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint, typecheck and unit tests
+        run: node scripts/ci-step.mjs "Unit tests" npm run check
+
+      - name: Build the installer and portable ZIP
+        id: build
+        run: node scripts/ci-step.mjs "Build" npm run make
+
+      - name: End-to-end tests
+        if: always() && steps.build.outcome == 'success'
+        run: node scripts/ci-step.mjs "E2E tests" npm run e2e
+
+      - name: Install, verify and uninstall
+        if: always() && steps.build.outcome == 'success'
+        run: node scripts/ci-step.mjs "Installer verification" npm run verify:windows
+
+      - name: Upload installer
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: excalidraw-workspace-windows-x64
+          path: |
+            out/make/squirrel.windows/x64/ExcalidrawWorkspaceSetup.exe
+            out/make/squirrel.windows/x64/*.nupkg
+            out/make/squirrel.windows/x64/RELEASES
+            out/make/zip/win32/x64/*.zip
+          if-no-files-found: warn
+
+      - name: Upload screenshots and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-output
+          path: |
+            docs/screenshots/*.png
+            test-results/
+          if-no-files-found: ignore

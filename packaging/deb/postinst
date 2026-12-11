@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+
+# Ubuntu 24.04 restricts unprivileged user namespaces via AppArmor, so
+# Chromium's sandbox falls back to the setuid helper: it must be root-owned
+# and setuid. The package already ships it that way; enforce it anyway.
+SANDBOX=/usr/lib/excalidraw-workspace/chrome-sandbox
+if [ -f "$SANDBOX" ]; then
+  chown root:root "$SANDBOX"
+  chmod 4755 "$SANDBOX"
+fi
+
+if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database /usr/share/mime || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+
+exit 0

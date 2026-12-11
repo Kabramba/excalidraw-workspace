@@ -1,0 +1,353 @@
+:root {
+  --chrome-bg: #f3f3f6;
+  --chrome-fg: #1b1b1f;
+  --chrome-muted: #6b6b75;
+  --chrome-border: #d9d9e0;
+  --tab-bg: transparent;
+  --tab-active-bg: #ffffff;
+  --tab-hover-bg: #e7e7ee;
+  --accent: #6965db;
+  --warn-bg: #fff4d6;
+  --warn-fg: #5c4400;
+  --error-bg: #ffe2e0;
+  --error-fg: #7a1a12;
+  --info-bg: #e5f0ff;
+  --info-fg: #133b73;
+  --dialog-bg: #ffffff;
+  --button-bg: #ffffff;
+  --button-border: #c9c9d3;
+  --canvas-bg: #ffffff;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --chrome-bg: #1e1e22;
+  --chrome-fg: #e3e3e8;
+  --chrome-muted: #9a9aa5;
+  --chrome-border: #34343b;
+  --tab-active-bg: #121212;
+  --tab-hover-bg: #2a2a30;
+  --accent: #a8a5ff;
+  --warn-bg: #3b3115;
+  --warn-fg: #ffe3a3;
+  --error-bg: #42201d;
+  --error-fg: #ffc7c1;
+  --info-bg: #1a2a44;
+  --info-fg: #cfe1ff;
+  --dialog-bg: #232329;
+  --button-bg: #2c2c33;
+  --button-border: #45454f;
+  --canvas-bg: #121212;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--canvas-bg);
+  font-family: system-ui, 'Assistant', sans-serif;
+  font-size: 13px;
+  color: var(--chrome-fg);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ---------------------------------------------------------------- tabs */
+
+.tabstrip {
+  display: flex;
+  align-items: stretch;
+  height: 34px;
+  min-height: 34px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+  user-select: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  min-width: 90px;
+  padding: 0 6px 0 12px;
+  border-right: 1px solid var(--chrome-border);
+  background: var(--tab-bg);
+  cursor: default;
+  flex-shrink: 0;
+}
+
+.tab:hover {
+  background: var(--tab-hover-bg);
+}
+
+.tab.active {
+  background: var(--tab-active-bg);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.tab.drop-target {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.tab.untitled .tab-title {
+  font-style: italic;
+}
+
+.tab-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-mark {
+  width: 10px;
+  font-size: 10px;
+  color: var(--chrome-muted);
+}
+
+.tab-mark.status-conflict,
+.tab-mark.status-confirm-shrink,
+.tab-mark.status-error,
+.tab-mark.status-missing,
+.tab-mark.status-load-error {
+  color: #d9480f;
+}
+
+.tab-close,
+.tab-new {
+  border: 0;
+  background: transparent;
+  color: var(--chrome-muted);
+  font-size: 16px;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.tab-close:hover,
+.tab-new:hover {
+  background: var(--tab-hover-bg);
+  color: var(--chrome-fg);
+}
+
+.tab-new {
+  align-self: center;
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+.tabstrip-spacer {
+  flex: 1;
+  min-width: 20px;
+}
+
+.tab-status {
+  align-self: center;
+  padding: 0 12px;
+  color: var(--chrome-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------- banners */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.banner-warn {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.banner-error {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.banner-info {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+.banner-body {
+  flex: 1;
+}
+
+.banner-actions,
+.error-actions,
+.dialog-actions,
+.row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.banner button,
+.error-pane button,
+.dialog button {
+  font: inherit;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--button-border);
+  background: var(--button-bg);
+  color: var(--chrome-fg);
+  cursor: pointer;
+}
+
+.dialog button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.banner button:disabled,
+.error-pane button:disabled,
+.dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------- editors */
+
+.editors {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.editor-host {
+  position: absolute;
+  inset: 0;
+}
+
+/* Hidden tabs keep their layout (so Excalidraw's measurements stay valid)
+   but are invisible, inert and isolated from layout/paint work. */
+.editor-host.hidden {
+  visibility: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.embed-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: #888;
+  font-size: 14px;
+  background: repeating-linear-gradient(45deg, #8881, #8881 10px, #8882 10px, #8882 20px);
+}
+
+.error-pane {
+  position: absolute;
+  inset: 0;
+  padding: 48px;
+  overflow: auto;
+  background: var(--canvas-bg);
+  color: var(--chrome-fg);
+}
+
+.error-pane pre {
+  white-space: pre-wrap;
+  background: var(--chrome-bg);
+  padding: 8px;
+  border-radius: 6px;
+  max-width: 900px;
+}
+
+.error-pane .path,
+.muted {
+  color: var(--chrome-muted);
+  word-break: break-all;
+}
+
+/* ---------------------------------------------------------------- dialogs */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #0006;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.dialog {
+  background: var(--dialog-bg);
+  color: var(--chrome-fg);
+  border-radius: 10px;
+  padding: 20px 24px;
+  width: min(900px, 92vw);
+  max-height: 80vh;
+  overflow: auto;
+  box-shadow: 0 10px 40px #0005;
+}
+
+.dialog.small {
+  width: min(420px, 92vw);
+}
+
+.dialog h2 {
+  margin-top: 0;
+  font-size: 16px;
+}
+
+.versions {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 16px;
+}
+
+.versions th,
+.versions td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--chrome-border);
+  vertical-align: middle;
+}
+
+.toasts {
+  position: fixed;
+  bottom: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 200;
+  pointer-events: none;
+}
+
+.toast {
+  background: #222;
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #0004;
+  max-width: 600px;
+}
+
+.toast-error {
+  background: #8a1c12;
+}

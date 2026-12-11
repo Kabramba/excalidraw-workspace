@@ -1,0 +1,14 @@
+{
+  "singleQuote": true,
+  "printWidth": 100,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    ".vite/**",
+    "out/**",
+    "src/renderer/public/**",
+    "docs/**",
+    "*.md",
+    "package-lock.json",
+    "test-results/**"
+  ]
+}
