@@ -430,8 +430,16 @@ export class DocController {
     this.syncMeta();
   }
 
-  markSavedAs(info: { path: string; displayName: string }): void {
-    const key = this.api ? apiSceneKey(this.api) : (this.state.currentKey ?? '');
+  /** `savedKey` is the key of the content that was written (from serialize()). */
+  markSavedAs(info: { path: string; displayName: string }, savedKey: string): void {
+    // Bring the machine up to date first: a throttled key may still be pending,
+    // and edits made while the Save As dialog was open must leave the doc dirty.
+    if (this.api && !this.applying) {
+      this.keyTick.cancel();
+      const now = apiSceneKey(this.api);
+      if (now !== this.state.currentKey) this.step({ type: 'CHANGED', key: now });
+    }
+    const key = savedKey;
     this.bannerInfo = {};
     this.recoveredFlag = null;
     patchTab(this.tabId, {

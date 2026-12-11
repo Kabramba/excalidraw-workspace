@@ -315,7 +315,7 @@ export class Workspace {
     });
     if (r.status === 'saved') {
       if (asCopy) toast(`Saved a copy as ${r.displayName}`);
-      else ctrl.markSavedAs(r);
+      else ctrl.markSavedAs(r, snap.key);
       this.scheduleSession();
     } else if (r.status === 'refused') {
       toast(

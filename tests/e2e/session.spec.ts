@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fixture, launchApp, makeProfile, removeProfile } from './helpers/launch';
@@ -22,6 +23,22 @@ const recoveryFiles = (data: string) => {
   }
 };
 
+/**
+ * Simulates a crash: kills the main process and (on Windows, where killing the
+ * parent leaves Chromium's child processes briefly alive and still holding the
+ * single-instance lock) the whole process tree, then waits until it is gone.
+ */
+async function crash(proc: ChildProcess): Promise<void> {
+  const gone = new Promise((r) => proc.once('exit', r));
+  if (process.platform === 'win32') {
+    spawnSync('taskkill.exe', ['/F', '/T', '/PID', String(proc.pid)], { windowsHide: true });
+  } else {
+    proc.kill('SIGKILL');
+  }
+  await gone;
+  await new Promise((r) => setTimeout(r, process.platform === 'win32' ? 2000 : 500));
+}
+
 test('untitled drawings survive a crash (SIGKILL)', async () => {
   const profile = makeProfile();
   let L = await launchApp({ profile });
@@ -30,8 +47,7 @@ test('untitled drawings survive a crash (SIGKILL)', async () => {
   await drawEdit(L.page, 700, 300);
   // Recovery is written ~1.5 s after the last change.
   await expect.poll(() => recoveryFiles(profile.data).length, { timeout: 5000 }).toBe(1);
-  L.app.process().kill('SIGKILL');
-  await new Promise((r) => setTimeout(r, 500));
+  await crash(L.app.process());
 
   L = await launchApp({ profile });
   await waitActiveReady(L.page);
