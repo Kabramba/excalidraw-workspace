@@ -3,9 +3,12 @@
 This is an Electron desktop app: a tabbed editor for `.excalidraw` files with atomic
 autosave, rolling backups, crash recovery and session restore. It targets Linux
 (Ubuntu 24.04, ships as a `.deb`) and Windows 10/11 (Squirrel installer + portable ZIP).
+Pinned stack: Electron 45.1.0, `@excalidraw/excalidraw` 0.18.1, React 19.3.1, Forge 8.0.1.
 
-- The design is in `docs/PLAN.md`. Read §2 (Decisions) and §17 (Implementation notes)
-  before changing behaviour.
+- The design is in `docs/PLAN.md`. Read §2 (Decisions), §17 (Implementation notes) and the
+  errata at the end before changing behaviour; §1–§16 predate the code.
+- `docs/briefing/` is the indexed briefing for other agents. Keep `docs/briefing/facts.json`
+  true: `node docs/briefing/tools/verify-facts.mjs` must pass.
 - Users read `README.md`.
 
 ## Commands
@@ -78,7 +81,7 @@ CHROMIUM=/opt/pw-browsers/chromium node scripts/gen-icons.mjs  # re-render icon 
   - e2e runs as root in the cloud VM, so the harness adds `--no-sandbox` and main skips
     `app.enableSandbox()`. Do not add `--no-sandbox` anywhere else.
   - App shortcuts are handled in `before-input-event`. Playwright's CDP keys bypass it, so
-    use `xkey()` (xdotool) in tests.
+    use `xkey()` (xdotool on Linux, `sendInputEvent` on Windows) in tests.
   - Test hooks exist only when `EXW_TEST=1`: `window.__exw`, `EXW_TEST_NETLOG` and
     `EXW_TEST_REPORT`.
 - **Packaging.**
@@ -98,7 +101,8 @@ CHROMIUM=/opt/pw-browsers/chromium node scripts/gen-icons.mjs  # re-render icon 
     association; the nuspec template in `packaging/windows/` has no `iconUrl` (it would make
     the installer download an icon).
   - Test profiles must be realpath'd (Windows temp dirs can be 8.3 short names), and the e2e
-    `xkey()` helper uses SendKeys on Windows.
+    `xkey()` helper uses `webContents.sendInputEvent` on Windows (it still goes through
+    `before-input-event`; SendKeys was flaky because of focus).
 - **Style.**
   - Formatting is oxfmt (single quotes, width 100); linting is oxlint.
   - Pure logic goes in `core/` or `state/`, with tests next to it.

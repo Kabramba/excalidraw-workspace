@@ -1066,3 +1066,38 @@ Everything else (sandbox, CSP, offline enforcement, IPC validation, save pipelin
 - After Save As, a tab could stay "dirty": `markSavedAs` compared a fresh scene key against a stale throttled key. The machine is now synced first, and the exact saved key is marked.
 - Temp folders can be 8.3 short paths (`RUNNER~1`) while the app works with real long paths. Test helpers realpath them.
 - Killing only the main process leaves Chromium children briefly holding the single-instance lock, so an immediate relaunch hands over to the dying instance. The crash test kills the whole process tree. In real use the children exit within moments.
+
+## 19. Errata (found by the documentation fact check)
+
+§1–§16 were written before the code. Where they disagree with the code, the code wins. These
+are the known differences; `docs/briefing/` describes the code as built.
+
+- **§7 / §12, CSP.** The CSP is sent **only** as a header from the `app://` handler; there is
+  no `<meta>` tag. The page CSP is `script-src 'self'` (no `'wasm-unsafe-eval'`). Only files
+  matching `subset-worker.chunk*.js` get `'wasm-unsafe-eval' 'unsafe-eval'`
+  (`src/main/core/url-policy.ts`).
+- **§8, corrupt files.** Before a restore overwrites a corrupt file, its raw bytes are saved as
+  a gzip snapshot of kind `corrupt` in the history directory, not as `<name>.corrupt-<ts>`.
+  `corrupt` is also a guard kind for retention.
+- **§9.3, session at quit.** The renderer writes the session during the quit flush
+  (`workspace.writeSessionNow`); main does not write it separately.
+- **§9.3 step 5, recovered file changes.** Until the review fixes, these were written on window
+  blur or tab switch. Now nothing is written until a manual save (Keep), Discard, or an edit.
+- **§11, single instance.** `app.requestSingleInstanceLock()` is called without arguments;
+  the second instance's argv and cwd arrive through the `second-instance` event.
+- **§11, menu.** The menu as built: File (New Tab, Open…, Open Recent with Clear Recent,
+  Save, Save As…, Save a Copy…, Restore Previous Version…, Export Image…, Close Tab, Exit on
+  Windows / Quit on Linux), Edit (Undo, Redo, Select All), View (Next/Previous/Last Tab,
+  zoom, Theme: Follow System / Light / Dark), Help (About, Open Backups Folder, Open Data
+  Folder, Third-Party Licenses, Report an Issue…). Ctrl+Shift+Z is redo (no Ctrl+Y menu
+  accelerator); Ctrl+F4 also closes a tab. Tab 1–8 shortcuts exist without menu items.
+  `src/main/app/menu.ts` and `src/main/core/shortcuts.ts` are authoritative.
+- **§13, `.deb`.** Desktop categories are `Graphics;2DGraphics;VectorGraphics`. For Depends,
+  Recommends (`shared-mime-info`, `desktop-file-utils`), desktop-file keys and lintian
+  overrides, `forge.config.mts` and `packaging/` are authoritative.
+- **§14.2, render counters.** The test hook is `window.__exw.stats`, not `__exwRenders`.
+- **§17, test count.** "132 unit tests" was true at M9. See
+  `docs/briefing/11-verification-report.md` for the current count.
+- **README wording (fixed there).** The `.deb` makes the app a handler, and the default only
+  if nothing else claims the type. 200 MB is a soft cap. Save retries apply to every error
+  except a read-only filesystem.

@@ -34,8 +34,10 @@ sudo apt install ./excalidraw-workspace_0.1.0-1_amd64.deb
 
 Then open a `.excalidraw` file from your file manager, or run
 `excalidraw-workspace file.excalidraw`. The package registers the
-`application/vnd.excalidraw+json` MIME type for `*.excalidraw` and makes this app its
-default handler.
+`application/vnd.excalidraw+json` MIME type for `*.excalidraw` and offers this app as a
+handler. It becomes the default only if no other app already claims the type; otherwise pick
+it once under "Open With".
+
 
 To uninstall: `sudo apt remove excalidraw-workspace` (or `purge`). Your drawings, settings
 and backups in your home directory are kept.
@@ -61,7 +63,7 @@ it anywhere and run `excalidraw-workspace.exe`. It does not register the file ty
 
 ## Build from source
 
-You need Node.js ≥ 22.22, npm and `git`; on Linux also `dpkg` (for `dpkg-deb`). Build each
+You need Node.js ≥ 22.22 (not enforced by `package.json`, but chokidar 6 and Forge 8 need it), npm and `git`; on Linux also `dpkg` (for `dpkg-deb`). Build each
 platform on that platform: Linux builds the `.deb`, Windows builds the installer and ZIP.
 
 ```bash
@@ -116,8 +118,9 @@ The banners:
   was taken. Your options are Save anyway, Undo deletion, or Show versions.
 - **"Deleted or moved"** offers Follow to the new name (if the file was renamed in the same
   folder), Save again here, or Save As.
-- **"Couldn't save"** appears for errors such as permission denied or a full disk. The app
-  retries automatically, and your changes are kept in recovery.
+- **"Couldn't save"** appears for errors such as permission denied, a read-only file or a
+  full disk. The app retries automatically where retrying can help (not for a read-only
+  disk), and your changes are kept in recovery.
 
 Other things to know:
 
@@ -144,7 +147,8 @@ How long backups are kept:
 - The newest backup per day, for the last 14 days.
 - Every safety backup (taken before a session's first overwrite, before a mass deletion,
   before overwriting an external change, or before a restore), for 14 days.
-- Total size is capped at 200 MB per file.
+- Total size is kept under about 200 MB per file (a soft cap: the newest backups and recent
+  safety backups are never evicted to meet it).
 
 You can change these limits in `preferences.json`:
 
