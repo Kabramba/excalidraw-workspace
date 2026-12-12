@@ -14,7 +14,7 @@ Labels are explained in [00-ground-rules.md](00-ground-rules.md). Only what is l
 | e2e, after fixes | `npm run build && npm run e2e` | VM-LINUX (Xvfb) | **31 passed** |
 | Negative control for the R1 data-loss fix | the new e2e test against a build of the **old** `workspace.ts` | VM-LINUX | **failed as expected** (`Expected: "close-untitled"`, `Received: null`) |
 | Fact check | `node docs/briefing/tools/verify-facts.mjs` | any | **42/42 facts verified** |
-| Windows unit + e2e + installer | `.github/workflows/windows.yml` | CI-WIN | See §4 (filled in after the push) |
+| Windows unit + e2e + installer | `.github/workflows/windows.yml` | CI-WIN | **passed** (see §4) |
 | `.deb` build and install | `npm run make`, `sudo bash scripts/verify-deb.sh` | — | **Not re-run in this pass.** Packaging code was not changed; only `verify-deb.sh`'s check logic was. Last full pass was at M9 [VM-LINUX] |
 
 ## 2. Competing reviews
@@ -41,4 +41,9 @@ Findings reported by both A and B (R1 never-mounted close, R2 flush during save,
 
 ## 4. Windows CI for this commit
 
-_Pending at the time of writing; updated by a follow-up commit once the run finishes._
+Run on commit `ee46157` (the code in this commit is identical; only this report changed), GitHub Actions `windows-2022`, check run `150503384750`, conclusion **success**. Annotations read with `gh api …/check-runs/150503384750/annotations`:
+
+- Unit tests: **171 passed, 11 skipped** (182). The skips are POSIX-only cases.
+- e2e: **29 passed** (Linux-only tests such as SIGTERM are skipped on Windows), including the new never-shown-tab test.
+- Installer verification: **ALL WINDOWS CHECKS PASSED**, including the new "Content Type removed" uninstall check.
+- The only warning is GitHub's Node.js 20 deprecation notice for the `actions/*@v4` steps.
