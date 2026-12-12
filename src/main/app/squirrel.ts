@@ -32,7 +32,13 @@ function unregister(execPath: string): void {
   const layout = squirrelLayout(execPath);
   for (const args of unregisterCommands(layout)) run(REG, args);
   const current = parseRegDefault(run(REG, ['query', extensionKey, '/ve']).stdout);
-  if (current === PROG_ID) run(REG, ['delete', extensionKey, '/ve', '/f']);
+  if (current === PROG_ID) {
+    // The extension still points at us, so the values we wrote next to it are
+    // ours too. (OpenWithProgids may hold other apps' entries: left alone.)
+    run(REG, ['delete', extensionKey, '/ve', '/f']);
+    run(REG, ['delete', extensionKey, '/v', 'Content Type', '/f']);
+    run(REG, ['delete', extensionKey, '/v', 'PerceivedType', '/f']);
+  }
 }
 
 /**
@@ -43,7 +49,10 @@ function unregister(execPath: string): void {
  */
 export function handleSquirrelEvent(): boolean {
   if (process.platform !== 'win32') return false;
-  if (isSquirrelInstall(process.execPath)) app.setAppUserModelId(APP_USER_MODEL_ID);
+  // The portable ZIP is not a Squirrel install: --squirrel-* flags passed to it
+  // must not touch shortcuts, Update.exe or another install's association.
+  if (!isSquirrelInstall(process.execPath)) return false;
+  app.setAppUserModelId(APP_USER_MODEL_ID);
   const event = squirrelEvent(process.argv);
   if (!event) return false;
   const layout = squirrelLayout(process.execPath);

@@ -76,7 +76,7 @@ export function Banner() {
     case 'missing':
       body = b.renamedTo ? (
         <>
-          {name} was renamed to <strong>{b.renamedTo.split('/').pop()}</strong>.
+          {name} was renamed to <strong>{b.renamedTo.split(/[\\/]/).pop()}</strong>.
         </>
       ) : (
         <>{name} was deleted or moved. Your drawing is kept in recovery.</>

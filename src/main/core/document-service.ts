@@ -12,7 +12,7 @@ import type {
   SaveResult,
   SnapshotInfo,
 } from '../../shared/model';
-import { atomicWrite, resolveWriteTarget } from './atomic-write';
+import { atomicWrite, cleanupStaleTemps, resolveWriteTarget } from './atomic-write';
 import type { BackupStore } from './backup-store';
 import type { DocumentRecord, DocumentRegistry } from './document-registry';
 import { countNonDeleted, mergeExtras, parseExcalidraw, sha256 } from './excalidraw-file';
@@ -94,6 +94,8 @@ export class DocumentService {
   private mutex = new KeyedMutex();
   private background = new Set<Promise<unknown>>();
   private renameCandidates = new Map<DocId, string>();
+  /** Docs reported as deleted or renamed, so their reappearance is reported too. */
+  private reportedGone = new Set<DocId>();
 
   constructor(
     private readonly registry: DocumentRegistry,
@@ -147,6 +149,8 @@ export class DocumentService {
     if (!check.ok) return { status: 'rejected', path: String(raw), reason: check.reason };
     const existing = this.registry.findByPath(check.realPath);
     if (existing) return { status: 'already-open', docId: existing.docId, path: check.realPath };
+    // Leftovers of a write interrupted by a crash or power loss (best effort).
+    void cleanupStaleTemps(check.realPath);
 
     let read: Awaited<ReturnType<typeof readDisk>>;
     try {
@@ -419,9 +423,12 @@ export class DocumentService {
         return null;
       }
       if (!read) return null;
+      const wasGone = this.reportedGone.delete(docId);
       if (rec.disk && read.revision.sha256 === rec.disk.sha256) {
         rec.disk = read.revision; // touch without content change
-        return null;
+        // Deleted and put back unchanged (e.g. restored from the trash): the
+        // tab is showing "missing" and must hear about it.
+        return wasGone ? { docId, kind: 'restored' } : null;
       }
       const parsed = parseExcalidraw(read.bytes.toString('utf8'));
       return {
@@ -461,6 +468,7 @@ export class DocumentService {
           const bytes = await fs.readFile(candidate);
           if (sha256(bytes) === known.sha256) {
             this.renameCandidates.set(docId, candidate);
+            this.reportedGone.add(docId);
             return { docId, kind: 'renamed', newPath: candidate };
           }
         }
@@ -468,6 +476,7 @@ export class DocumentService {
         /* folder gone too */
       }
     }
+    this.reportedGone.add(docId);
     return { docId, kind: 'deleted' };
   }
 
@@ -479,6 +488,7 @@ export class DocumentService {
     const oldPath = rec.path;
     this.registry.retarget(docId, target);
     this.renameCandidates.delete(docId);
+    this.reportedGone.delete(docId);
     this.hooks.onRetargeted?.(rec, oldPath);
     return { path: target, displayName: rec.displayName };
   }

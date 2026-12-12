@@ -211,6 +211,16 @@ export class Workspace {
     const ctrl = this.controllers.get(tabId);
     const tab = getTab(tabId);
     if (!ctrl || !tab) return;
+    if (tab.kind === 'untitled' && !ctrl.api && ctrl.hasRecoveredContent() && !opts.discard) {
+      // A restored tab that was never shown: mount it so the Save As / Discard
+      // dialog has an editor to save from. Closing it silently would delete
+      // the only copy of its content from the recovery buffer.
+      this.activate(tabId);
+      if (!(await this.waitForApi(ctrl))) {
+        toast(`${tab.title} is still loading; try closing it again.`);
+        return;
+      }
+    }
     const untitledWithContent =
       tab.kind === 'untitled' && !!ctrl.api && ctrl.api.getSceneElements().length > 0;
     if (untitledWithContent && !opts.discard) {
@@ -218,8 +228,12 @@ export class Workspace {
       return;
     }
     if (tab.kind === 'file') await ctrl.flush('tab-blur');
-    // Keep recovery for file docs whose latest content could not be saved.
-    const keepRecovery = tab.kind === 'file' && ctrl.isBlocked();
+    // Keep recovery for file docs whose latest content is not on disk: blocked
+    // saves, recovered changes the user has not answered yet, and restored
+    // tabs that were never mounted (their machine is still 'loading').
+    const keepRecovery =
+      tab.kind === 'file' &&
+      (ctrl.isBlocked() || ctrl.hasUnsavedContent() || (!ctrl.api && ctrl.hasRecoveredContent()));
     ctrl.dispose();
     this.controllers.delete(tabId);
     const tabs = ui.get().tabs;
@@ -239,6 +253,14 @@ export class Workspace {
       this.activate(rest[Math.min(idx, rest.length - 1)]!.tabId);
     }
     this.scheduleSession();
+  }
+
+  private async waitForApi(ctrl: DocController, timeoutMs = 5000): Promise<boolean> {
+    const end = Date.now() + timeoutMs;
+    while (!ctrl.api && !ctrl.disposed && Date.now() < end) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return !!ctrl.api;
   }
 
   cycle(delta: number): void {

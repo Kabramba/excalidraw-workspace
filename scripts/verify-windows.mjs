@@ -232,6 +232,10 @@ check(
   regDefault('HKCU\\Software\\Classes\\.excalidraw') !== PROG_ID,
   '.excalidraw no longer points at us',
 );
+check(
+  regDefault('HKCU\\Software\\Classes\\.excalidraw', 'Content Type') === null,
+  'Content Type removed',
+);
 check(findLnk(startMenu).length === 0, 'Start Menu shortcut removed');
 
 console.log(failed ? `\n${failed} CHECK(S) FAILED` : '\nALL WINDOWS CHECKS PASSED');

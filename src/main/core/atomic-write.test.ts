@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { useTmpDir } from '../../test/tmp';
-import { atomicWrite, renameWithRetry } from './atomic-write';
+import { atomicWrite, cleanupStaleTemps, isTempFor, renameWithRetry } from './atomic-write';
 
 const posixOnly = it.skipIf(process.platform === 'win32');
 
@@ -87,6 +87,53 @@ describe('atomicWrite', () => {
     const big = 'x'.repeat(20 * 1024 * 1024);
     await atomicWrite(f, big);
     expect((await fs.stat(f)).size).toBe(big.length);
+  });
+});
+
+describe('read-only files', () => {
+  // root can write anything, so POSIX permission checks cannot fail as root.
+  const isRoot = process.getuid?.() === 0;
+  it.skipIf(isRoot || process.platform === 'win32')(
+    'refuses a read-only target on POSIX too (rename would bypass the mode)',
+    async () => {
+      const d = tmp();
+      const f = path.join(d, 'a.excalidraw');
+      await fs.writeFile(f, 'original');
+      await fs.chmod(f, 0o444);
+      try {
+        await expect(atomicWrite(f, 'new')).rejects.toMatchObject({ code: 'EACCES' });
+        expect(await fs.readFile(f, 'utf8')).toBe('original');
+        expect(await fs.readdir(d)).toEqual(['a.excalidraw']);
+      } finally {
+        await fs.chmod(f, 0o644);
+      }
+    },
+  );
+});
+
+describe('stale temp files', () => {
+  it("recognises only this file's temp names", () => {
+    expect(isTempFor('.a.excalidraw.exw-0123456789ab.tmp', '/x/a.excalidraw')).toBe(true);
+    expect(isTempFor('.b.excalidraw.exw-0123456789ab.tmp', '/x/a.excalidraw')).toBe(false);
+    expect(isTempFor('.a.excalidraw.exw-0123.tmp', '/x/a.excalidraw')).toBe(false);
+    expect(isTempFor('a.excalidraw', '/x/a.excalidraw')).toBe(false);
+  });
+
+  it('removes old ones and keeps young ones', async () => {
+    const d = tmp();
+    const f = path.join(d, 'a.excalidraw');
+    await fs.writeFile(f, 'x');
+    const old = path.join(d, '.a.excalidraw.exw-0123456789ab.tmp');
+    const young = path.join(d, '.a.excalidraw.exw-aaaaaaaaaaaa.tmp');
+    await fs.writeFile(old, 'p');
+    await fs.writeFile(young, 'p');
+    const t = new Date(Date.now() - 3_600_000);
+    await fs.utimes(old, t, t);
+    expect(await cleanupStaleTemps(f)).toBe(1);
+    expect((await fs.readdir(d)).sort()).toEqual([
+      '.a.excalidraw.exw-aaaaaaaaaaaa.tmp',
+      'a.excalidraw',
+    ]);
   });
 });
 

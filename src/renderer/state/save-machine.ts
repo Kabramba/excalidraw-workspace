@@ -31,6 +31,13 @@ export interface MachineState {
   shrinkSnapshot: string | null;
   /** The disk changed while a save was in flight; re-check afterwards. */
   externalPending: boolean;
+  /** A flush arrived while a save was in flight; save again right after it. */
+  flushPending: SaveReason | null;
+  /**
+   * Recovered changes over a file: nothing is written until the user picks
+   * Keep (a manual save) or Discard, or edits the drawing (PLAN §9.3 step 5).
+   */
+  awaitingUser: boolean;
 }
 
 export type MachineEvent =
@@ -45,6 +52,12 @@ export type MachineEvent =
   | { type: 'EXTERNAL_DELETED' }
   | { type: 'RELOADED'; key: string }
   | { type: 'RELOAD_FAILED' }
+  /** A reload of a mounted editor found the file gone: keep the user's content. */
+  | { type: 'RELOAD_MISSING' }
+  /** A reload of a mounted editor found the file unreadable: keep the user's content. */
+  | { type: 'RELOAD_INVALID' }
+  /** A reload succeeded before the editor was mounted: load again from scratch. */
+  | { type: 'RELOADED_UNMOUNTED' }
   | { type: 'USER_RELOAD' }
   | { type: 'USER_KEEP_MINE' }
   | { type: 'USER_CONFIRM_SHRINK' }
@@ -81,6 +94,8 @@ export function initialState(kind: 'file' | 'untitled'): MachineState {
     retryCount: 0,
     shrinkSnapshot: null,
     externalPending: false,
+    flushPending: null,
+    awaitingUser: false,
   };
 }
 
@@ -108,7 +123,7 @@ function startSave(
   confirm?: SaveRequest['confirm'],
 ): Transition {
   return {
-    state: { ...s, status: 'saving', inflightKey: s.currentKey },
+    state: { ...s, status: 'saving', inflightKey: s.currentKey, flushPending: null },
     effects: [
       { type: 'cancelDebounce' },
       { type: 'cancelRetry' },
@@ -137,7 +152,13 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
       }
       if (e.recovered) {
         // Recovered unsaved changes over a file: dirty, but wait for the user.
-        return same({ ...s, status: 'dirty', currentKey: e.key, recoveryKey: e.key });
+        return same({
+          ...s,
+          status: 'dirty',
+          currentKey: e.key,
+          recoveryKey: e.key,
+          awaitingUser: true,
+        });
       }
       return same({ ...s, status: 'clean', currentKey: e.key, savedKey: e.key });
     }
@@ -148,7 +169,8 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
     case 'CHANGED': {
       if (s.status === 'loading' || s.status === 'load-error') return same(s);
       if (e.key === s.currentKey) return same(s);
-      const next = { ...s, currentKey: e.key };
+      // An edit is the user's answer to the recovered banner: autosave resumes.
+      const next = { ...s, currentKey: e.key, awaitingUser: false };
       switch (s.status) {
         case 'untitled':
           return { state: next, effects: [{ type: 'armDebounce' }] };
@@ -172,7 +194,7 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
         case 'untitled':
           return { state: s, effects: needsRecovery(s) };
         case 'dirty':
-          return startSave(s, 'auto');
+          return s.awaitingUser ? { state: s, effects: needsRecovery(s) } : startSave(s, 'auto');
         case 'confirm-shrink':
           // The user may have undone the deletion; trying again is harmless
           // (main re-checks the guard and dedupes the snapshot).
@@ -190,7 +212,13 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
         case 'untitled':
           return { state: s, effects: [{ type: 'cancelDebounce' }, ...needsRecovery(s)] };
         case 'dirty':
-          return startSave(s, e.reason);
+          if (s.awaitingUser && e.reason !== 'manual')
+            return { state: s, effects: [{ type: 'cancelDebounce' }, ...needsRecovery(s)] };
+          return startSave({ ...s, awaitingUser: false }, e.reason);
+        case 'saving':
+          // Edits made during this save must not wait for the debounce once the
+          // caller wants everything out (Ctrl+S, close, quit).
+          return same({ ...s, flushPending: e.reason });
         case 'error':
           return e.reason === 'quit'
             ? { state: s, effects: needsRecovery(s) }
@@ -212,7 +240,7 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
     case 'SAVE_RESULT': {
       if (s.status !== 'saving') return same(s);
       const r = e.result;
-      const base = { ...s, inflightKey: null };
+      const base = { ...s, inflightKey: null, flushPending: null };
       switch (r.status) {
         case 'saved': {
           const saved: MachineState = {
@@ -226,9 +254,15 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
           if (s.externalPending) effects.push({ type: 'recheckExternal' });
           saved.externalPending = false;
           if (saved.currentKey !== e.key) {
+            const dirty: MachineState = { ...saved, status: 'dirty' };
+            if (s.flushPending && !s.externalPending) {
+              const next = startSave(dirty, s.flushPending);
+              return { state: next.state, effects: [...effects, ...next.effects] };
+            }
             effects.push({ type: 'armDebounce' });
-            return { state: { ...saved, status: 'dirty' }, effects };
+            return { state: { ...dirty, flushPending: null }, effects };
           }
+          saved.flushPending = null;
           return { state: { ...saved, status: 'clean' }, effects };
         }
         case 'conflict':
@@ -303,7 +337,7 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
 
     case 'USER_RELOAD':
       return {
-        state: { ...s, status: 'loading' },
+        state: { ...s, status: 'loading', awaitingUser: false },
         effects: [{ type: 'cancelDebounce' }, { type: 'cancelRetry' }, { type: 'reload' }],
       };
 
@@ -324,6 +358,21 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
 
     case 'RELOAD_FAILED':
       return same({ ...s, status: 'load-error' });
+
+    case 'RELOAD_INVALID':
+      return {
+        state: { ...s, status: 'conflict', awaitingUser: false },
+        effects: [{ type: 'cancelDebounce' }, { type: 'cancelRetry' }, { type: 'putRecovery' }],
+      };
+
+    case 'RELOADED_UNMOUNTED':
+      return same({ ...s, status: 'loading', savedKey: null, currentKey: null });
+
+    case 'RELOAD_MISSING':
+      return {
+        state: { ...s, status: 'missing', awaitingUser: false },
+        effects: [{ type: 'cancelDebounce' }, { type: 'cancelRetry' }, { type: 'putRecovery' }],
+      };
 
     case 'USER_KEEP_MINE':
       return s.status === 'conflict'
@@ -366,6 +415,10 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
       };
 
     case 'RECOVERY_WRITTEN':
+      // A recovery write that lands after a save of the same content leaves a
+      // stale entry behind; clear it at once.
+      if (s.kind === 'file' && s.status === 'clean' && e.key === s.savedKey)
+        return { state: { ...s, recoveryKey: e.key }, effects: [{ type: 'clearRecovery' }] };
       return same({ ...s, recoveryKey: e.key });
 
     case 'RECOVERY_CLEARED':

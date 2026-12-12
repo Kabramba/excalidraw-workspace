@@ -12,6 +12,7 @@ import {
   drawEdit,
   elementCount,
   tabTitles,
+  tabs,
   waitActiveReady,
 } from './helpers/ui';
 
@@ -54,6 +55,35 @@ test('untitled drawings survive a crash (SIGKILL)', async () => {
   expect(await tabTitles(L.page)).toEqual(['Untitled 1']);
   expect(await elementCount(L.page)).toBe(2);
   expect(await bannerKind(L.page)).toBe('recovered');
+  await L.app.close();
+  removeProfile(profile);
+});
+
+test('closing a restored tab that was never shown asks before dropping its content', async () => {
+  const profile = makeProfile();
+  let L = await launchApp({ profile });
+  await waitActiveReady(L.page);
+  await drawEdit(L.page, 400, 300);
+  await command(L.page, 'new');
+  await waitActiveReady(L.page);
+  await drawEdit(L.page, 500, 300);
+  await expect.poll(() => recoveryFiles(profile.data).length, { timeout: 5000 }).toBe(2);
+  await crash(L.app.process());
+
+  L = await launchApp({ profile });
+  await waitActiveReady(L.page);
+  const restored = (await tabs(L.page)).find((t) => !t.active)!;
+  expect(restored.mounted).toBeFalsy();
+  // The close button stops mousedown, so the tab is never activated first.
+  await L.page.locator(`.tab[data-tab-id="${restored.tabId}"] .tab-close`).click();
+  await expect
+    .poll(() =>
+      L.page.evaluate(
+        () => (window as unknown as { __exw: any }).__exw.ui.get().dialog?.kind ?? null,
+      ),
+    )
+    .toBe('close-untitled');
+  expect(recoveryFiles(profile.data).length).toBe(2);
   await L.app.close();
   removeProfile(profile);
 });

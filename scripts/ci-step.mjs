@@ -21,6 +21,8 @@ collect(child.stdout, process.stdout);
 collect(child.stderr, process.stderr);
 
 const esc = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+// Property values (title=...) must also escape ':' and ','.
+const escProp = (s) => esc(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 // eslint-disable-next-line no-control-regex
 const clean = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
@@ -32,7 +34,7 @@ child.on('close', (code) => {
         .reverse()
         .find((l) => /\b\d+ passed\b|ALL .*PASSED|Artifacts available|Tests\s+\d+/.test(l)) ??
       'passed';
-    console.log(`::notice title=${title}::${esc(summary.trim())}`);
+    console.log(`::notice title=${escProp(title)}::${esc(summary.trim())}`);
   } else {
     // GitHub truncates each annotation at about 4 KB, so report every failing
     // test (Playwright "  1) …" / Vitest "FAIL …" blocks) separately, then the tail.
@@ -51,14 +53,16 @@ child.on('close', (code) => {
         .filter((l) => l.trim())
         .join('\n')
         .slice(0, LIMIT);
-      console.log(`::error title=${title}: ${esc(b[0].trim().slice(0, 120))}::${esc(body)}`);
+      console.log(
+        `::error title=${escProp(`${title}: ${b[0].trim().slice(0, 120)}`)}::${esc(body)}`,
+      );
     }
     const tail = text
       .filter((l) => l.trim())
       .slice(-60)
       .join('\n')
       .slice(-LIMIT);
-    console.log(`::error title=${title} (exit ${code})::${esc(tail)}`);
+    console.log(`::error title=${escProp(`${title} (exit ${code})`)}::${esc(tail)}`);
   }
   process.exit(code ?? 1);
 });

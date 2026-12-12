@@ -133,29 +133,39 @@ export class AppController {
       entry?: RecoveryEntry,
     ) => {
       const r = await this.docs.openPath(p);
-      if (r.status === 'already-open')
-        return tabs.findIndex(
-          (t) => t.kind === 'file' && 'docId' in t.open && t.open.docId === r.docId,
-        );
-      if (r.status === 'rejected') {
-        if (!entry) return -1;
-        // The file is gone but we hold unsaved content for it: keep it as untitled.
+      // Unsaved content for a file we cannot show as a normal file tab: keep it
+      // as an untitled "(recovered)" tab instead of orphaning the entry.
+      const asUntitled = async (e: RecoveryEntry) => {
         const title = `${path.basename(p)} (recovered)`;
-        this.docs.newUntitled(title, entry.docId);
-        await this.rekeyRecovery(entry, entry.docId, {
-          kind: 'untitled',
-          originalPath: null,
-          title,
-        });
+        this.docs.newUntitled(title, e.docId);
+        await this.rekeyRecovery(e, e.docId, { kind: 'untitled', originalPath: null, title });
         tabs.push({
           kind: 'untitled',
           ...extra,
-          docId: entry.docId,
+          docId: e.docId,
           title,
-          recovered: { content: entry.content, updatedAt: entry.updatedAt },
+          recovered: { content: e.content, updatedAt: e.updatedAt },
         });
         return tabs.length - 1;
+      };
+      if (r.status === 'already-open') {
+        const idx = tabs.findIndex(
+          (t) => t.kind === 'file' && 'docId' in t.open && t.open.docId === r.docId,
+        );
+        const existing = tabs[idx];
+        if (entry && existing?.kind === 'file' && existing.open.status === 'opened') {
+          if (!existing.recovered) {
+            await this.rekeyRecovery(entry, r.docId);
+            existing.recovered = { content: entry.content, updatedAt: entry.updatedAt };
+            return idx;
+          }
+          return asUntitled(entry);
+        }
+        if (entry) return asUntitled(entry);
+        return idx;
       }
+      if (r.status === 'rejected') return entry ? asUntitled(entry) : -1;
+      if (r.status === 'load-error' && entry) return asUntitled(entry);
       const e = entry ?? (r.status === 'opened' ? recoveredForPath(r.path) : undefined);
       if (e && r.status === 'opened') await this.rekeyRecovery(e, r.docId);
       tabs.push({

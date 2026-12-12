@@ -49,7 +49,8 @@ function start(): void {
   app.whenReady().then(async () => {
     hardenSession(session.defaultSession, {
       devOrigin,
-      netLogPath: process.env.EXW_TEST_NETLOG,
+      // Test hook: only honoured with EXW_TEST=1, like EXW_TEST_REPORT.
+      netLogPath: isTest ? process.env.EXW_TEST_NETLOG : undefined,
     });
     installAppProtocol(session.defaultSession, rendererRoot(__dirname));
     await controller.init(process.argv, process.cwd());

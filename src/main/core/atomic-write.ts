@@ -40,6 +40,38 @@ export async function renameWithRetry(
   }
 }
 
+const TEMP_RE = /^\.(.+)\.exw-[0-9a-f]{12}\.tmp$/;
+
+/** The temp-file name pattern for `target` (see atomicWrite). */
+export function isTempFor(name: string, target: string): boolean {
+  const m = TEMP_RE.exec(name);
+  return !!m && m[1] === path.basename(target);
+}
+
+/**
+ * Removes temp files that a crash or power loss left next to `target`.
+ * Only files older than `minAgeMs` go, so a write in progress is never hit.
+ * Best effort: errors are ignored. Returns how many were removed.
+ */
+export async function cleanupStaleTemps(target: string, minAgeMs = 10 * 60_000): Promise<number> {
+  const dir = path.dirname(target);
+  let removed = 0;
+  try {
+    const now = Date.now();
+    for (const name of await fs.readdir(dir)) {
+      if (!isTempFor(name, target)) continue;
+      const p = path.join(dir, name);
+      const st = await fs.lstat(p).catch(() => null);
+      if (!st?.isFile() || now - st.mtimeMs < minAgeMs) continue;
+      await fs.rm(p, { force: true });
+      removed++;
+    }
+  } catch {
+    /* folder unreadable: nothing to do */
+  }
+  return removed;
+}
+
 function readOnlyError(target: string): NodeJS.ErrnoException {
   return Object.assign(new Error(`EACCES: file is read-only, '${target}'`), {
     code: 'EACCES',
@@ -93,9 +125,22 @@ export async function atomicWrite(
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
-  // On Windows the only mode bit is "read-only", and replacing such a file is
-  // refused; report it up front instead of after the retries.
-  if (win && existingMode !== null && (existingMode & 0o200) === 0) throw readOnlyError(real);
+  // A read-only file is refused on every platform. On Windows the only mode bit
+  // is "read-only" and replacing such a file fails anyway (report it up front
+  // instead of after the retries). On POSIX the rename would succeed, because
+  // it only needs a writable folder, and silently replace a file the user
+  // marked read-only.
+  if (existingMode !== null) {
+    if (win) {
+      if ((existingMode & 0o200) === 0) throw readOnlyError(real);
+    } else {
+      try {
+        await fs.access(real, constants.W_OK);
+      } catch {
+        throw readOnlyError(real);
+      }
+    }
+  }
 
   const tmp = path.join(dir, `.${path.basename(real)}.exw-${randomBytes(6).toString('hex')}.tmp`);
   const createMode = existingMode === null ? (opts.newFileMode ?? 0o666) : 0o600;

@@ -70,6 +70,8 @@ export class DocController {
   view: ViewState | null;
   disposed = false;
   private persistOnLoad: boolean;
+  /** Disk changes reported before the editor loaded; replayed after LOADED. */
+  private queuedExternal: ExternalChange | null = null;
 
   private readonly keyTick = throttle(() => this.syncKey(), 250);
 
@@ -103,6 +105,11 @@ export class DocController {
 
   hasUnsavedContent(): boolean {
     return isUnsaved(this.state);
+  }
+
+  /** Opened with content from the recovery buffer that nobody has dealt with yet. */
+  hasRecoveredContent(): boolean {
+    return this.recoveredFlag !== null;
   }
 
   private toInitialData(r: RestoredScene | null): ExcalidrawInitialDataState {
@@ -167,6 +174,9 @@ export class DocController {
     this.initial = null; // release memory; Excalidraw owns the scene now
     this.dispatch({ type: 'LOADED', key: apiSceneKey(this.api), recovered: !!this.recoveredFlag });
     if (this.persistOnLoad) this.dispatch({ type: 'FLUSH', reason: 'auto' });
+    const queued = this.queuedExternal;
+    this.queuedExternal = null;
+    if (queued) this.handleExternal(queued);
   }
 
   /** Computes the current key and reports it if it changed. */
@@ -204,8 +214,7 @@ export class DocController {
     this.state = state;
     if (event.type === 'CHANGED' && this.bannerInfo.shrinkSaved)
       this.bannerInfo.shrinkSaved = undefined;
-    if (event.type === 'CHANGED' && this.recoveredFlag && state.status !== 'dirty')
-      this.recoveredFlag = null;
+    if (this.recoveredFlag && state.status === 'clean') this.recoveredFlag = null;
     for (const effect of effects) this.run(effect);
     if (prev !== state || effects.length) this.syncMeta();
   }
@@ -343,20 +352,23 @@ export class DocController {
       this.recoveredFlag = null;
       patchTab(this.tabId, { loadError: null, savedAt: Date.now() });
       if (this.api) this.step({ type: 'RELOADED', key: apiSceneKey(this.api) });
-      else this.step({ type: 'RELOADED', key: '' });
+      else this.step({ type: 'RELOADED_UNMOUNTED' });
     } else if (r.status === 'load-error') {
       patchTab(this.tabId, {
         loadError: { reason: r.reason, message: r.message, backupCount: r.backupCount },
       });
       if (this.api) {
         // Mounted editor: keep the user's content, report the broken file.
+        // (After [Reload] the machine is in 'loading', which ignores
+        // EXTERNAL_MODIFIED, so this needs its own event.)
         this.bannerInfo.parseError = r.message;
-        this.step({ type: 'EXTERNAL_MODIFIED', parseError: true });
+        this.step({ type: 'RELOAD_INVALID' });
       } else {
         this.step({ type: 'RELOAD_FAILED' });
       }
     } else if (r.status === 'rejected') {
-      this.step({ type: 'EXTERNAL_DELETED' });
+      if (this.api) this.step({ type: 'RELOAD_MISSING' });
+      else this.step({ type: 'EXTERNAL_DELETED' });
     }
   }
 
@@ -387,6 +399,12 @@ export class DocController {
   // ------------------------------------------------------------ external events
 
   handleExternal(ev: ExternalChange): void {
+    if (this.state.status === 'loading' && !this.api && this.state.kind === 'file') {
+      // Not mounted yet: the machine would drop this and later show stale
+      // content as clean. Keep the latest change and apply it after LOADED.
+      this.queuedExternal = ev;
+      return;
+    }
     if (ev.kind === 'modified') {
       if (ev.parseError) this.bannerInfo.parseError = ev.parseError;
       else this.bannerInfo.parseError = undefined;
@@ -394,6 +412,10 @@ export class DocController {
     } else if (ev.kind === 'deleted') {
       this.bannerInfo.renamedTo = undefined;
       this.dispatch({ type: 'EXTERNAL_DELETED' });
+    } else if (ev.kind === 'restored') {
+      // Same bytes as before: equivalent to following a rename back home.
+      this.bannerInfo.renamedTo = undefined;
+      this.dispatch({ type: 'FOLLOWED_RENAME' });
     } else {
       this.bannerInfo.renamedTo = ev.newPath;
       this.dispatch({ type: 'EXTERNAL_DELETED' });
@@ -413,6 +435,14 @@ export class DocController {
   /** Forces pending work out (Ctrl+S, blur, quit) and waits for it. */
   async flush(reason: SaveReason): Promise<void> {
     if (this.state.status === 'loading' && !this.api) return;
+    if (reason === 'quit' && this.api && !this.applying && this.state.kind === 'file') {
+      // Buffer first: if the save below outlives main's quit timeout, the
+      // content is still in recovery. A successful save clears it again.
+      this.keyTick.cancel();
+      this.syncKey();
+      const s = this.state;
+      if (isUnsaved(s) && s.currentKey !== s.recoveryKey) this.doPutRecovery();
+    }
     this.dispatch({ type: 'FLUSH', reason });
     await this.idle();
   }

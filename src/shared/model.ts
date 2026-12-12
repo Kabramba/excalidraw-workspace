@@ -105,7 +105,9 @@ export type SaveAsResult =
 export type ExternalChange =
   | { docId: DocId; kind: 'modified'; revision: DiskRevision; parseError?: string }
   | { docId: DocId; kind: 'deleted' }
-  | { docId: DocId; kind: 'renamed'; newPath: string };
+  | { docId: DocId; kind: 'renamed'; newPath: string }
+  /** A file reported deleted/renamed is back with the bytes we know. */
+  | { docId: DocId; kind: 'restored' };
 
 export interface ViewState {
   scrollX: number;

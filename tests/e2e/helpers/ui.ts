@@ -21,6 +21,7 @@ type W = {
           path: string | null;
           banner: any;
           kind: string;
+          mounted?: boolean;
         }>;
         activeTabId: string | null;
       };

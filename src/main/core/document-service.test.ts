@@ -274,7 +274,28 @@ describe('external changes', () => {
     await fs.rm(renamed);
     expect(await service.checkUnlinked(docId)).toEqual({ docId, kind: 'deleted' });
     await fs.writeFile(renamed, scene(5));
-    expect(await service.checkUnlinked(docId)).toBeNull();
+    // Back with the same bytes after being reported gone: the tab must leave
+    // its "missing" state, so this is reported (once).
+    expect(await service.checkUnlinked(docId)).toEqual({ docId, kind: 'restored' });
+    expect(await service.checkExternal(docId)).toBeNull();
+  });
+
+  it('removes stale temp files next to a file when it is opened', async () => {
+    const { service, file, docs } = await setup(scene(5));
+    const stale = path.join(docs, `.${path.basename(file)}.exw-0123456789ab.tmp`);
+    const fresh = path.join(docs, `.${path.basename(file)}.exw-ba9876543210.tmp`);
+    const other = path.join(docs, '.other.excalidraw.exw-0123456789ab.tmp');
+    for (const f of [stale, fresh, other]) await fs.writeFile(f, 'partial');
+    const old = new Date(Date.now() - 60 * 60_000);
+    await fs.utimes(stale, old, old);
+    await fs.utimes(other, old, old);
+    opened(await service.openPath(file));
+    await expect
+      .poll(async () => (await fs.readdir(docs)).includes(path.basename(stale)))
+      .toBe(false);
+    const left = await fs.readdir(docs);
+    expect(left).toContain(path.basename(fresh)); // too young: may be a write in progress
+    expect(left).toContain(path.basename(other)); // belongs to another file
   });
 
   it('reload makes the disk version the new baseline', async () => {

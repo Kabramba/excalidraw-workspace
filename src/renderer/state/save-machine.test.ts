@@ -304,3 +304,100 @@ describe('untitled documents', () => {
     expect(types(r.effects)).toContain('clearRecovery');
   });
 });
+
+describe('review fixes', () => {
+  it('a flush during a save saves the newer edits right after it, not after the debounce', () => {
+    let r = run(
+      fileClean(),
+      { type: 'CHANGED', key: 'k1' },
+      { type: 'DEBOUNCE' },
+      { type: 'CHANGED', key: 'k2' },
+      { type: 'FLUSH', reason: 'quit' },
+    );
+    expect(r.state.status).toBe('saving');
+    expect(r.state.flushPending).toBe('quit');
+    r = run(r.state, { type: 'SAVE_RESULT', key: 'k1', result: saved() });
+    expect(r.state.status).toBe('saving');
+    expect(r.state.inflightKey).toBe('k2');
+    expect(r.state.flushPending).toBeNull();
+    expect(r.effects).toContainEqual({ type: 'save', reason: 'quit' });
+    r = run(r.state, { type: 'SAVE_RESULT', key: 'k2', result: saved() });
+    expect(r.state.status).toBe('clean');
+  });
+
+  it('a flush during a save that turns out up to date does nothing more', () => {
+    const r = run(
+      fileClean(),
+      { type: 'CHANGED', key: 'k1' },
+      { type: 'DEBOUNCE' },
+      { type: 'FLUSH', reason: 'tab-blur' },
+      { type: 'SAVE_RESULT', key: 'k1', result: saved() },
+    );
+    expect(r.state.status).toBe('clean');
+    expect(r.state.flushPending).toBeNull();
+    expect(types(r.effects)).not.toContain('save');
+  });
+
+  it('recovered changes over a file are not written by autosave or blur', () => {
+    const loaded = run(initialState('file'), { type: 'LOADED', key: 'r1', recovered: true }).state;
+    expect(loaded.awaitingUser).toBe(true);
+    for (const e of [
+      { type: 'DEBOUNCE' },
+      { type: 'FLUSH', reason: 'window-blur' },
+      { type: 'FLUSH', reason: 'tab-blur' },
+      { type: 'FLUSH', reason: 'quit' },
+    ] as MachineEvent[]) {
+      const r = run(loaded, e);
+      expect(r.state.status).toBe('dirty');
+      expect(types(r.effects)).not.toContain('save');
+      expect(isUnsaved(r.state)).toBe(true);
+    }
+  });
+
+  it('Keep (manual save) or an edit ends the wait', () => {
+    const loaded = run(initialState('file'), { type: 'LOADED', key: 'r1', recovered: true }).state;
+    const keep = run(loaded, { type: 'FLUSH', reason: 'manual' });
+    expect(keep.state.status).toBe('saving');
+    const edited = run(loaded, { type: 'CHANGED', key: 'r2' }, { type: 'DEBOUNCE' });
+    expect(edited.state.status).toBe('saving');
+    expect(edited.state.awaitingUser).toBe(false);
+  });
+
+  it('a failed [Reload] of a mounted editor keeps the content (missing / unreadable)', () => {
+    const dirty = run(fileClean(), { type: 'CHANGED', key: 'k1' }).state;
+    const reloading = run(dirty, { type: 'USER_RELOAD' }).state;
+    expect(reloading.status).toBe('loading');
+    const gone = run(reloading, { type: 'RELOAD_MISSING' });
+    expect(gone.state.status).toBe('missing');
+    expect(types(gone.effects)).toContain('putRecovery');
+    const broken = run(reloading, { type: 'RELOAD_INVALID' });
+    expect(broken.state.status).toBe('conflict');
+    expect(types(broken.effects)).toContain('putRecovery');
+  });
+
+  it('a reload before mounting goes back to loading so LOADED can run', () => {
+    const errored = run(initialState('file'), { type: 'LOAD_FAILED' }).state;
+    const r = run(errored, { type: 'RELOADED_UNMOUNTED' });
+    expect(r.state.status).toBe('loading');
+    expect(run(r.state, { type: 'LOADED', key: 'k9' }).state.status).toBe('clean');
+  });
+
+  it('a recovery write that lands after the save of the same content is cleared', () => {
+    const clean = run(
+      fileClean(),
+      { type: 'CHANGED', key: 'k1' },
+      { type: 'DEBOUNCE' },
+      { type: 'SAVE_RESULT', key: 'k1', result: saved() },
+    ).state;
+    const r = run(clean, { type: 'RECOVERY_WRITTEN', key: 'k1' });
+    expect(types(r.effects)).toEqual(['clearRecovery']);
+    const dirty = run(fileClean(), { type: 'CHANGED', key: 'k1' }).state;
+    expect(run(dirty, { type: 'RECOVERY_WRITTEN', key: 'k1' }).effects).toEqual([]);
+  });
+
+  it('a file restored after deletion leaves the missing state', () => {
+    const missing = run(fileClean(), { type: 'EXTERNAL_DELETED' }).state;
+    expect(missing.status).toBe('missing');
+    expect(run(missing, { type: 'FOLLOWED_RENAME' }).state.status).toBe('clean');
+  });
+});

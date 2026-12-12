@@ -40,7 +40,8 @@ apt-get install -y "./$DEB" >/tmp/exw-apt.txt 2>&1 || { cat /tmp/exw-apt.txt; fa
 tail -3 /tmp/exw-apt.txt
 stat -c '%a %U:%G %n' /usr/lib/excalidraw-workspace/chrome-sandbox
 [ "$(stat -c '%a %U' /usr/lib/excalidraw-workspace/chrome-sandbox)" = "4755 root" ] || fail "installed chrome-sandbox mode"
-desktop-file-validate /usr/share/applications/excalidraw-workspace.desktop && echo "ok: desktop file valid"
+desktop-file-validate /usr/share/applications/excalidraw-workspace.desktop || fail "desktop file invalid"
+echo "ok: desktop file valid"
 [ -f /usr/share/mime/application/vnd.excalidraw+json.xml ] || fail "mime database not updated"
 FIX=$(mktemp -d)/sample.excalidraw
 cp tests/fixtures/basic.excalidraw "$FIX"
@@ -78,7 +79,8 @@ grep -q "SUID sandbox helper binary was found, but is not configured correctly" 
 
 step "Remove and purge"
 apt-get remove -y excalidraw-workspace >/dev/null
-[ ! -e /usr/share/mime/application/vnd.excalidraw+json.xml ] && echo "ok: mime type unregistered"
+[ ! -e /usr/share/mime/application/vnd.excalidraw+json.xml ] || fail "mime type still registered after remove"
+echo "ok: mime type unregistered"
 apt-get purge -y excalidraw-workspace >/dev/null
 dpkg -s excalidraw-workspace >/dev/null 2>&1 && fail "still installed" || echo "ok: purged"
 
