@@ -401,3 +401,18 @@ describe('review fixes', () => {
     expect(run(missing, { type: 'FOLLOWED_RENAME' }).state.status).toBe('clean');
   });
 });
+
+it('a flush during a save chains the next save even with a disk change pending', () => {
+  const r = run(
+    fileClean(),
+    { type: 'CHANGED', key: 'k1' },
+    { type: 'DEBOUNCE' },
+    { type: 'EXTERNAL_MODIFIED' },
+    { type: 'CHANGED', key: 'k2' },
+    { type: 'FLUSH', reason: 'tab-blur' },
+    { type: 'SAVE_RESULT', key: 'k1', result: saved() },
+  );
+  expect(r.state.status).toBe('saving');
+  expect(r.state.inflightKey).toBe('k2');
+  expect(types(r.effects)).toEqual(expect.arrayContaining(['recheckExternal', 'save']));
+});

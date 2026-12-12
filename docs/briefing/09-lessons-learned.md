@@ -43,7 +43,7 @@ The plan was written before the code. By the end, about 20 statements in `docs/P
 
 ## 4. Habits that worked
 
-1. **Pure core, thin shell.** State machine and filesystem logic have no Electron imports, so 180+ unit tests run in seconds on any OS.
+1. **Pure core, thin shell.** State machine and filesystem logic have no Electron imports, so 180 unit tests run in seconds on any OS.
 2. **Real temp directories** in filesystem tests: mocks would have hidden W1 and R8.
 3. **Platform as a parameter** (`platform`, `path.win32`): Windows logic tested on Linux.
 4. **Competing reviewers with different focus areas**, cross-checked against each other. Two independent reviewers finding R1 and R2 made them certain.

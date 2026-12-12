@@ -255,7 +255,9 @@ export function transition(s: MachineState, e: MachineEvent): Transition {
           saved.externalPending = false;
           if (saved.currentKey !== e.key) {
             const dirty: MachineState = { ...saved, status: 'dirty' };
-            if (s.flushPending && !s.externalPending) {
+            // Safe even with an external change pending: main re-checks the disk
+            // hash and answers "conflict" (which buffers to recovery) if needed.
+            if (s.flushPending) {
               const next = startSave(dirty, s.flushPending);
               return { state: next.state, effects: [...effects, ...next.effects] };
             }

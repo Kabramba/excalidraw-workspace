@@ -10,7 +10,7 @@ Labels are explained in [00-ground-rules.md](00-ground-rules.md). Only what is l
 | Check | Command | Platform | Result |
 |---|---|---|---|
 | Baseline before changes | `npm run check`, then `npm run build && npm run e2e` | VM-LINUX | lint/format/types clean; 169 unit tests passed; 30 e2e passed |
-| Lint + format + types + unit, after fixes | `npm run check` | VM-LINUX | clean; **180 passed, 1 skipped** (POSIX read-only test skips as root) |
+| Lint + format + types + unit, after fixes | `npm run check` | VM-LINUX | clean; **181 passed, 1 skipped** (POSIX read-only test skips as root) |
 | e2e, after fixes | `npm run build && npm run e2e` | VM-LINUX (Xvfb) | **31 passed** |
 | Negative control for the R1 data-loss fix | the new e2e test against a build of the **old** `workspace.ts` | VM-LINUX | **failed as expected** (`Expected: "close-untitled"`, `Received: null`) |
 | Fact check | `node docs/briefing/tools/verify-facts.mjs` | any | **42/42 facts verified** |
